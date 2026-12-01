@@ -684,6 +684,24 @@ las rutas que no casan aparecen como «(sin tipo) /ruta/*»; se añade su regla 
 Si se cambia `config/ga4_paginas.yaml` después de la carga, `make ga4-series DESDE=2023-06-05` recarga todo:
 cada semana cambiada queda con sus filas nuevas (las anteriores se conservan, fuera de las vistas `*_vigente`).
 
+### 7.21 Google Ads y GA4 por canal
+
+1. Regenerar en el Mac el fichero semanal de Walcu si `make walcu-cargar` lo rechaza por campañas con 9 dígitos seguidos:
+   `make walcu-agregar ENTRADA=… SALIDA=…` (las escribe como «(campaña omitida)» y genera el CSV de etiquetas).
+2. `make deploy` (migración 0027).
+3. Con los CSV en `/opt/cdf/entrada/`:
+   `make walcu-etiqueta-cargar FICHERO=/opt/cdf/entrada/walcu_web_etiqueta_historico.csv` y
+   `make gads-cargar FICHERO=/opt/cdf/entrada/gads_facturas_2025_2026.csv`.
+4. `make referencias-gads`: comparar con la tabla de `docs/hitos/hito_1b_google_ads_resumen.md` y del encargo.
+5. `make ga4-explorar > ga4_explorar.txt`, sección 7: grupos de canal, campañas y si la cuenta está vinculada. Si un grupo
+   no es lo esperado, se corrige `grupos_ga4` en el Mac antes de seguir.
+6. `make ga4-series DESDE=2023-06-05`: recarga todas las semanas con los grupos. Hasta entonces, las anteriores no cuentan
+   (no son ceros). Hace 5 peticiones por tramo de 4 semanas; si se corta, se relanza igual.
+7. `make gads-ga4-informe` → `salidas/gads_ga4_<día>.txt`; `make ga4-series-exportar` →
+   `/opt/cdf/salida/ga4_series_<día>.csv`.
+
+Cambiar `google_ads` en `config/concesionario.yaml`: `make deploy` y `make referencias-gads`.
+
 ## 8. Día a día
 
 ```bash

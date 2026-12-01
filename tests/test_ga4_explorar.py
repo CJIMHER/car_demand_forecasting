@@ -56,6 +56,11 @@ OTRAS = [("audi.avisa.es", "/landing-audi-q3", 600), ("audi.avisa.es", "/landing
 EVENTOS_DOMINIO = [("Configurar", VW, 1200), ("Configurar", "audi.avisa.es", 300), ("Lead - Nuevos", VW, 40),
                    ("Lead - Nuevos", "(not set)", 2), ("Lead - Otros", VW, 10), ("form_start", "www.cear.es", 900),
                    ("form_start", VW, 80), ("page_view", VW, 99999)]
+# (fuente, medio, canal de GA4, campaña, sesiones, eventos de lead) del dominio de la marca
+CANALES = [("google", "organic", "Organic Search", "(organic)", 9000, 30), ("google", "cpc", "Paid Search", "VN Marca", 4000, 50),
+           ("google", "cpc", "Cross-network", "PMax VO", 1500, 12), ("(direct)", "(none)", "Direct", "(direct)", 5000, 20),
+           ("facebook", "paid", "Paid Social", "VW [VN] Golf", 2500, 4)] + [
+           (f"foro{i}.example", "referral", "Referral", "(referral)", 40 - i, 0) for i in range(35)]
 METRICAS_META = ["sessions", "engagedSessions", "engagementRate", "userEngagementDuration", "averageSessionDuration",
                  "screenPageViews", "screenPageViewsPerSession", "eventCount", "keyEvents", "activeUsers",
                  "totalUsers"]                                                    # sin newUsers
@@ -66,6 +71,8 @@ TOTALES = {"sessions": 60000, "engagedSessions": 36000, "engagementRate": 0.6, "
 
 class Api:
     """Sustituye a conectores._urlopen: responde según la URL y el cuerpo, y guarda las peticiones."""
+
+    coste = 0
 
     def __init__(self, vacia=False, paginar_eventos=False):
         self.peticiones, self.vacia, self.paginar_eventos = [], vacia, paginar_eventos
@@ -108,10 +115,23 @@ class Api:
         if dims == ["date"]:
             assert c["limit"] == 1 and c["orderBys"] == [{"dimension": {"dimensionName": "date"}}]
             return self._r({"rows": [_fila(["20230301"], [500])], "rowCount": 1360})
+        if dims[:3] == gx.CANAL:
+            return self._r(self._canales(c, dims, mets))
+        if mets == ["advertiserAdCost"]:
+            assert "dimensionFilter" not in c
+            return self._r({"rows": [_fila([], [self.coste])], "rowCount": 1})
         if dims == []:
             assert len(mets) <= gx.MAX_METRICAS and set(mets) <= set(METRICAS_META)
             return self._r({"rows": [_fila([], [TOTALES[m] for m in mets])], "rowCount": 1})
         raise AssertionError(f"informe inesperado: {dims}")
+
+    def _canales(self, c, dims, mets):
+        filtro = c["dimensionFilter"]
+        hosts = (filtro["andGroup"]["expressions"][0] if "andGroup" in filtro else filtro)["filter"]
+        assert hosts["fieldName"] == "hostName" and hosts["inListFilter"]["values"] == [VW]
+        i = 4 if mets == ["sessions"] else 5
+        filas = [_fila(f[:len(dims)], [f[i]]) for f in CANALES if f[i]]
+        return {"rows": filas, "rowCount": len(filas)}
 
     @staticmethod
     def _r(datos):
@@ -205,7 +225,7 @@ def test_ejemplos_de_paginas_con_dominio_marca_y_modelo(monkeypatch, entorno, si
 
 def test_dominios_con_sus_vistas_las_peticiones_y_aviso_de_los_ajenos(monkeypatch, entorno, sin_bd):
     _, texto = _explorar(monkeypatch, entorno, Api())
-    bloque = texto.split("== 5.")[1].split("Peticiones a la API")[0]
+    bloque = texto.split("== 5.")[1].split("== 6.")[0]
     assert [x.split()[:3] for x in bloque.splitlines()[2:6]] == [
         ["volkswagen.avisa.es", "84.000", "0"], ["audi.avisa.es", "640", "0"],
         ["peticiones.ejemplo.org", "250", "250"], ["(not", "set)", "50"]]
@@ -233,6 +253,7 @@ def test_metricas_y_dimensiones_de_interaccion(monkeypatch, entorno, sin_bd):
     assert "Métricas en total: 11 (Session 11)" in bloque
     # 11 métricas: dos peticiones (máximo 10 por petición) y solo de las que hay
     lotes = [[m["name"] for m in c["metrics"]] for c in api.informes() if not c["dimensions"]]
+    lotes.remove(["advertiserAdCost"])                                      # la de la sección 7
     assert [len(x) for x in lotes] == [10, 1] and "newUsers" not in sum(lotes, [])
 
 
@@ -248,7 +269,7 @@ def test_solo_agregados_sin_dimensiones_de_usuario_y_sin_el_token(monkeypatch, e
     api = Api()
     _, texto = _explorar(monkeypatch, entorno, api)
     pedidas = {d["name"] for c in api.informes() for d in c["dimensions"]}
-    assert pedidas == {"eventName", "date", "hostName", "pagePath"} and not pedidas & USUARIO
+    assert pedidas == {"eventName", "date", "hostName", "pagePath", *gx.CANAL, "sessionCampaignName"} and not pedidas & USUARIO
     assert TOKEN not in texto and "jwt-firmado" not in texto
     assert all(p.headers.get("Authorization") == f"Bearer {TOKEN}" for p in api.peticiones
                if p.full_url != "https://oauth2.googleapis.com/token")
@@ -298,7 +319,7 @@ def test_forma_de_las_rutas_sin_tipo():
 def test_eventos_de_intencion_por_dominio(monkeypatch, entorno, sin_bd):
     api = Api()
     _, texto = _explorar(monkeypatch, entorno, api)
-    bloque = texto.split("== 6.")[1].split("Peticiones a la API")[0]
+    bloque = texto.split("== 6.")[1].split("== 7.")[0]
     lineas = [x.split("  ") for x in bloque.splitlines()[2:] if x.strip()]
     filas = [[c.strip() for c in x if c.strip()] for x in lineas]
     assert ["Configurar", "volkswagen.avisa.es", "1.200", "sí"] in filas
@@ -313,3 +334,49 @@ def test_eventos_de_intencion_por_dominio(monkeypatch, entorno, sin_bd):
     assert set(pedidos["dimensionFilter"]["filter"]["inListFilter"]["values"]) == {
         "Configurar", "COLOR", "Opcionales", "Precio", "Lead - Nuevos", "Lead - Segunda mano", "Lead - Otros",
         "Click llamada o email", "Solicitar información", "form_start", "form_submit"}
+
+
+# ================================================================== sección 7: Google Ads y canales
+
+def test_google_ads_y_canales_del_dominio(monkeypatch, entorno, sin_bd):
+    _, texto = _explorar(monkeypatch, entorno, Api())
+    bloque = texto.split("== 7.")[1].split("Peticiones a la API")[0]
+    fuentes = bloque.split("Las 30 combinaciones")[1].split("Grupos de canal de GA4")[0]
+    filas = [x for x in fuentes.splitlines()[2:] if x.strip()]
+    assert len(filas) == 30 and filas[0].split() == ["google", "/", "organic", "9.000", "30"]
+    assert _linea(fuentes, "google / cpc").split()[-2:] == ["5.500", "62"]             # dos canales, sumados
+    assert _linea(bloque, "Cross-network").split()[-2:] == ["1.500", "12"]
+    propios = bloque.split("Grupos de config/ga4_intencion.yaml")[1]
+    for grupo, sesiones, ev in (("google_ads", "5.500", "62"), ("organico_google", "9.000", "30"),
+                                ("directo", "5.000", "20"), ("meta", "2.500", "4")):
+        assert _linea(propios, grupo).split()[-2:] == [sesiones, ev]
+    campanas = propios.split("Campañas del grupo google_ads")[1]
+    assert _linea(campanas, "VN Marca").split()[-2:] == ["4.000", "50"] and "PMax VO" in campanas
+    assert "VW [VN] Golf" not in campanas
+    assert "no parece que la cuenta de Google Ads esté vinculada" in bloque
+
+
+def test_coste_de_google_ads_indica_la_cuenta_vinculada(monkeypatch, entorno, sin_bd):
+    api = Api()
+    api.coste = 1234.5
+    _, texto = _explorar(monkeypatch, entorno, api)
+    assert "advertiserAdCost: 1.234,50" in texto and "cuenta de Google Ads vinculada" in texto
+
+
+def test_si_ga4_no_admite_una_combinacion_lo_dice_y_sigue(monkeypatch, entorno, sin_bd):
+    import urllib.error
+    api = Api()
+
+    def red(peticion, timeout):
+        cuerpo = (peticion.data or b"").decode()
+        if peticion.full_url == INFORME and "sessionCampaignName" in cuerpo:
+            raise urllib.error.HTTPError(INFORME, 400, "x", {}, io.BytesIO(
+                b'{"error": {"status": "INVALID_ARGUMENT", "message": "incompatible"}}'))
+        return api(peticion, timeout)
+
+    monkeypatch.setattr(cx, "_urlopen", red)
+    lineas = []
+    assert gx.explorar(entorno, HOY, lineas.append, dormir=lambda s: None, firmar=lambda c, t: "jwt") == 0
+    texto = "\n".join(lineas)
+    assert texto.count("GA4 no ha respondido a «campañas de Google Ads") == 2 and "400" in texto
+    assert "Grupos de canal de GA4" in texto and "advertiserAdCost: 0" in texto and TOKEN not in texto

@@ -7,7 +7,9 @@ Por semana (lunes ISO), tipo (VN, VO o sin_tipo), grupo de canal (organico, dire
 - eventos de intención (config/ga4_intencion.yaml: configurador, form_start, form_submit, Solicitar información,
   Click llamada o email, Lead - Nuevos y Lead - Segunda mano), por la página del evento y solo de los dominios
   propios (ni compartidos ni sin dominio);
-y, aparte, las vistas de fichas por modelo (ga4_fichas_modelo_semana).
+y, aparte, las vistas de fichas por modelo (ga4_fichas_modelo_semana). Además, solo de los dominios propios, por grupo
+de canal (google_ads, meta, organico_google, directo, otros; ingesta/ga4_grupos.py): sesiones, interacción y eventos
+de lead (ga4_canal_semana) y, del grupo google_ads, por campaña (ga4_gads_campana_semana).
 
 Las páginas se clasifican con config/ga4_paginas.yaml (ingesta/ga4_paginas.py) por su dominio (hostName: un
 subdominio por marca; solo cuentan los de la marca propia) y su ruta: las no comerciales, las de otras marcas del
@@ -49,9 +51,11 @@ import yaml
 from ingesta import canales as cn
 from ingesta import conectores as cx
 from ingesta import ga4
+from ingesta import ga4_grupos as gg
 from ingesta import ga4_paginas as gp
 from ingesta.campanas import RAIZ
 from ingesta.concesionario import ErrorConfiguracion
+from ingesta.walcu import personal
 
 LOG = logging.getLogger("ingesta.ga4_series")
 FUENTE = "ga4_series"
@@ -63,6 +67,8 @@ SESION = ("sesiones", "sesiones_interaccion", "tiempo_interaccion")
 EVENTOS = ("configurar", "color", "opcionales", "precio", "form_start", "form_submit", "solicitar_informacion",
            "click_llamada_email", "lead_nuevos", "lead_segunda_mano")
 COLUMNAS = SESION + ("vistas_fichas",) + EVENTOS
+LEADS = ("lead_nuevos", "lead_segunda_mano", "solicitar_informacion", "click_llamada_email")      # eventos de lead
+COLUMNAS_GRUPO = SESION + LEADS
 CANAL_DIMS = ["sessionSource", "sessionMedium", "sessionDefaultChannelGroup"]
 
 
@@ -78,6 +84,7 @@ class Config:
     eventos: dict[str, tuple[str, str | None]]          # columna → (evento, tipo fijo)
     analisis: dict
     eventos_solo_explorar: tuple[str, ...] = ()
+    grupos: gg.Grupos = gg.Grupos(())
 
     def eventos_intencion(self) -> list[str]:
         """Los eventos de intención que enseña make ga4-explorar: los de las series y los solo de exploración."""
@@ -126,7 +133,8 @@ def cargar_config(fichero: Path | None = None) -> Config:
         raise error("«analisis» debe ser un diccionario")
     return Config(inicio, enteros["semanas_recarga"], enteros["semanas_por_tramo"],
                   {str(k): v for k, v in grupos.items()}, frozenset(str(x) for x in cfg.get("pagado_ga4") or []),
-                  ev, analisis, tuple(str(e) for e in cfg.get("eventos_solo_explorar") or []))
+                  ev, analisis, tuple(str(e) for e in cfg.get("eventos_solo_explorar") or []),
+                  gg.cargar(cfg.get("grupos_ga4")))
 
 
 # --------------------------------------------------------------------------- de las filas de GA4 a las de la tabla
@@ -136,11 +144,25 @@ def semana_iso(valor: str) -> date:
     return date.fromisocalendar(int(valor[:4]), int(valor[4:]), 1)
 
 
+@dataclass
+class Semana:
+    filas: list[dict]
+    modelos: list[dict]
+    grupos: list[dict]           # por grupo de canal
+    campanas: list[dict]         # del grupo google_ads
+
+
+def _fila(columnas: tuple[str, ...], v: Mapping[str, float]) -> dict:
+    return {c: (round(v[c], 3) if c == "tiempo_interaccion" else int(v[c])) for c in columnas}
+
+
 class Agregador:
     def __init__(self, cfg: Config, paginas: gp.Paginas, canales: cn.Canales):
         self.cfg, self.paginas, self.canales = cfg, paginas, canales
         self.filas: dict[tuple, dict[str, float]] = defaultdict(lambda: dict.fromkeys(COLUMNAS, 0))
         self.modelos: dict[tuple, int] = defaultdict(int)
+        self.grupos: dict[tuple, dict[str, float]] = defaultdict(lambda: dict.fromkeys(COLUMNAS_GRUPO, 0))
+        self.campanas: dict[tuple, dict[str, float]] = defaultdict(lambda: dict.fromkeys(COLUMNAS_GRUPO, 0))
         self.por_evento = {e: (col, tipo) for col, (e, tipo) in cfg.eventos.items()}
         self._clases: dict[tuple, gp.Pagina] = {}
         self._grupos: dict[tuple, str] = {}
@@ -167,9 +189,34 @@ class Agregador:
     def sesiones(self, d: list[str], m: list[str], host: str | None) -> None:
         p = self.pagina(d[1], host)
         if p.cuenta:
-            self._sumar(semana_iso(d[0]), p.tipo, self.grupo(*d[2:5]), p.marca,
-                        {"sesiones": int(float(m[0])), "sesiones_interaccion": int(float(m[1])),
-                         "tiempo_interaccion": float(m[2])})
+            valores = dict(zip(SESION, (int(float(m[0])), int(float(m[1])), float(m[2]))))
+            self._sumar(semana_iso(d[0]), p.tipo, self.grupo(*d[2:5]), p.marca, valores)
+            if self.paginas.dominio(host) == "propio":
+                self._sumar_en(self.grupos, d[0], p.tipo, self.cfg.grupos.grupo(*d[2:5]), valores)
+
+    @staticmethod
+    def _sumar_en(donde: dict, semana: str, tipo: str | None, clave: str, valores: Mapping[str, float]) -> None:
+        f = donde[(semana_iso(semana), tipo or "sin_tipo", clave)]
+        for c, v in valores.items():
+            f[c] += v
+
+    def _campana(self, canal: list[str], nombre: str) -> str | None:
+        """La campaña si la sesión es del grupo google_ads; un nombre con aspecto de dato personal no se guarda."""
+        if self.cfg.grupos.grupo(*canal) != gg.GOOGLE_ADS:
+            return None
+        return "(campaña omitida)" if personal(nombre) else nombre.strip() or "(not set)"
+
+    def campanas_sesiones(self, d: list[str], m: list[str], host: str | None) -> None:
+        p, campana = self.pagina(d[1], host), self._campana(d[2:5], d[5])
+        if campana and p.cuenta and self.paginas.dominio(host) == "propio":
+            self._sumar_en(self.campanas, d[0], p.tipo, campana,
+                           dict(zip(SESION, (int(float(m[0])), int(float(m[1])), float(m[2])))))
+
+    def campanas_eventos(self, d: list[str], m: list[str], host: str | None) -> None:
+        col, tipo = self.por_evento.get(d[1], (None, None))
+        p, campana = self.pagina(d[2], host), self._campana(d[3:6], d[6])
+        if col in LEADS and campana and p.cuenta and self.paginas.dominio(host) == "propio":
+            self._sumar_en(self.campanas, d[0], tipo or p.tipo, campana, {col: int(float(m[0]))})
 
     def vistas(self, d: list[str], m: list[str], host: str | None) -> None:
         p = self.pagina(d[1], host)
@@ -190,29 +237,35 @@ class Agregador:
         if not p.cuenta:
             return
         self._sumar(semana_iso(d[0]), tipo or p.tipo, self.grupo(*d[3:6]), p.marca, {col: int(float(m[0]))})
+        if col in LEADS:
+            self._sumar_en(self.grupos, d[0], tipo or p.tipo, self.cfg.grupos.grupo(*d[3:6]), {col: int(float(m[0]))})
 
-    def por_semana(self) -> dict[date, tuple[list[dict], list[dict]]]:
-        salida: dict[date, tuple[list[dict], list[dict]]] = defaultdict(lambda: ([], []))
+    def por_semana(self) -> dict[date, Semana]:
+        salida: dict[date, Semana] = defaultdict(lambda: Semana([], [], [], []))
         for (semana, tipo, grupo, marca), v in sorted(self.filas.items()):
             if any(v.values()):
-                salida[semana][0].append({"semana": semana, "tipo": tipo, "canal": grupo, "marca": marca,
-                                          **{c: (round(x, 3) if c == "tiempo_interaccion" else int(x))
-                                             for c, x in v.items()}})
+                salida[semana].filas.append({"semana": semana, "tipo": tipo, "canal": grupo, "marca": marca,
+                                             **_fila(COLUMNAS, v)})
         for (semana, tipo, modelo), n in sorted(self.modelos.items()):
-            salida[semana][1].append({"semana": semana, "tipo": tipo, "modelo": modelo, "vistas": n})
+            salida[semana].modelos.append({"semana": semana, "tipo": tipo, "modelo": modelo, "vistas": n})
+        for nombre, columna, datos in (("grupos", "canal", self.grupos), ("campanas", "campana", self.campanas)):
+            for (semana, tipo, clave), v in sorted(datos.items()):
+                if any(v.values()):
+                    getattr(salida[semana], nombre).append({"semana": semana, "tipo": tipo, columna: clave,
+                                                            **_fila(COLUMNAS_GRUPO, v)})
         return salida
 
 
-def huella(filas: list[dict], modelos: list[dict]) -> str:
-    datos = json.dumps([filas, modelos], sort_keys=True, default=str, ensure_ascii=False)
+def huella(s: Semana) -> str:
+    datos = json.dumps([s.filas, s.modelos, s.grupos, s.campanas], sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(datos.encode()).hexdigest()
 
 
 # --------------------------------------------------------------------------- descarga y escritura
 
 def descargar_tramo(cli, desde: date, hasta: date, cfg: Config, paginas: gp.Paginas, canales: cn.Canales
-                    ) -> dict[date, tuple[list[dict], list[dict]]]:
-    """Semanas [desde, hasta] (lunes a domingo) → {semana: (filas, filas por modelo)}."""
+                    ) -> dict[date, Semana]:
+    """Semanas [desde, hasta] (lunes a domingo)."""
     extra = ["hostName"]                     # la marca sale del subdominio
     ag = Agregador(cfg, paginas, canales)
 
@@ -229,6 +282,16 @@ def descargar_tramo(cli, desde: date, hasta: date, cfg: Config, paginas: gp.Pagi
     for d, m in cli.informe(desde, hasta, ["isoYearIsoWeek", "eventName", "pagePath", *CANAL_DIMS, *extra],
                             ["eventCount"], filtro=filtro):
         ag.eventos(d, m, host(d))
+    # Google Ads por campaña: aparte, para no multiplicar las filas de las peticiones de arriba
+    gads = [cfg.grupos.filtro_google_ads(), gg.en("hostName", paginas.propios)]
+    for d, m in cli.informe(desde, hasta, ["isoYearIsoWeek", "landingPage", *CANAL_DIMS, "sessionCampaignName", *extra],
+                            ["sessions", "engagedSessions", "userEngagementDuration"], filtro=gg.y_filtro(gads)):
+        ag.campanas_sesiones(d, m, host(d))
+    eventos = {"filter": {"fieldName": "eventName",
+                          "inListFilter": {"values": sorted(cfg.eventos[c][0] for c in LEADS)}}}
+    for d, m in cli.informe(desde, hasta, ["isoYearIsoWeek", "eventName", "pagePath", *CANAL_DIMS, "sessionCampaignName",
+                                           *extra], ["eventCount"], filtro=gg.y_filtro([*gads, eventos])):
+        ag.campanas_eventos(d, m, host(d))
     return ag.por_semana()
 
 
@@ -240,20 +303,21 @@ def ultima_semana_terminada(hoy: date) -> date:
 def escribir(pg: psycopg.Connection, semanas: list[date], datos: dict, run_id: str, momento, propiedad: str,
              version: str) -> tuple[int, int]:
     """Añade las semanas cuyo contenido ha cambiado. (semanas nuevas o cambiadas, semanas iguales)."""
-    vigente = {s: (h, v) for s, h, v in pg.execute(
-        "SELECT semana, huella, version_paginas FROM ga4_intencion_carga_vigente WHERE semana = ANY(%s)",
+    vigente = {s: (h, v, g) for s, h, v, g in pg.execute(
+        "SELECT semana, huella, version_paginas, con_grupos FROM ga4_intencion_carga_vigente WHERE semana = ANY(%s)",
         (semanas,)).fetchall()}
     nuevas = iguales = 0
     cols = ["run_id", "semana", "tipo", "canal", "marca", *COLUMNAS]
     for s in semanas:
-        filas, modelos = datos.get(s, ([], []))
-        h = huella(filas, modelos)
-        if vigente.get(s) == (h, version):
+        d = datos.get(s) or Semana([], [], [], [])
+        filas, modelos = d.filas, d.modelos
+        h = huella(d)
+        if vigente.get(s) == (h, version, True):
             iguales += 1
             continue
         nuevas += 1
         pg.execute("""INSERT INTO ga4_intencion_carga (run_id, cargado_at, origen, propiedad_id, semana, huella, filas,
-                      version_paginas) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                      version_paginas, con_grupos) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, true)""",
                    (run_id, momento, ORIGEN, propiedad, s, h, len(filas), version))
         with pg.cursor() as cur:
             if filas:
@@ -264,6 +328,13 @@ def escribir(pg: psycopg.Connection, semanas: list[date], datos: dict, run_id: s
                 cur.executemany("INSERT INTO ga4_fichas_modelo_semana (run_id, semana, tipo, modelo, vistas) "
                                 "VALUES (%s, %s, %s, %s, %s)",
                                 [(run_id, f["semana"], f["tipo"], f["modelo"], f["vistas"]) for f in modelos])
+            for tabla, clave, lista in (("ga4_canal_semana", "canal", d.grupos),
+                                        ("ga4_gads_campana_semana", "campana", d.campanas)):
+                cg = ["semana", "tipo", clave, *COLUMNAS_GRUPO]
+                if lista:
+                    cur.executemany(f"INSERT INTO {tabla} (run_id, {', '.join(cg)}) VALUES "
+                                    f"({', '.join(['%s'] * (len(cg) + 1))})",
+                                    [(run_id, *(f[c] for c in cg)) for f in lista])
     return nuevas, iguales
 
 

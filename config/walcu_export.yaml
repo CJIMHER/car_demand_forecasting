@@ -20,6 +20,11 @@ columnas:
   # propio.empresas_excluidas): nunca se escriben
   sede: Sede
   equipo: Equipo
+  # Etiqueta UTM de los leads de la web (no son datos personales): solo se cuentan por etiqueta, nunca se escriben.
+  # Si la exportación no las trae, no se genera el CSV de etiquetas
+  utm_source: UTM Source
+  utm_medium: UTM Medium
+  utm_campaign: UTM Campaign
   # Solo se lee si hay comerciales excluidos (fichero local, fuera del repositorio): nunca se escribe
   comercial: Vendedor
 
@@ -59,6 +64,20 @@ origenes:
   Carwow: [carwow]
   Coches.net: [coches.net, cochesnet]
   Google Ads: [google ads, google, adwords]
+
+# Columnas que pueden faltar en la exportación
+opcionales: [utm_source, utm_medium, utm_campaign]
+
+# Etiqueta UTM de cada lead de la web (propio.web), sin distinguir mayúsculas: la primera cuya fuente (igual), medio
+# (igual) o parte del medio casa. Sin UTM Source, Medium ni Campaign: sin_etiqueta; lo demás: otros. El orden
+# importa: «facebook / cpc» casa con las dos y es google_ads.
+etiquetas_web:
+  - etiqueta: google_ads
+    fuente: [google, adwords]
+    medio: [cpc, ppc]
+  - etiqueta: meta
+    fuente: [meta, facebook, fb, ig, instagram]
+    medio_contiene: [meta]
 
 # ---------------------------------------------------------------------------- negociaciones (ventas por fecha)
 # scripts/walcu_agregar.py --negociaciones: exportación de NEGOCIACIONES de Walcu → CSV de ventas por semana de la

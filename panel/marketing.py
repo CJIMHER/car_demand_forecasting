@@ -713,6 +713,7 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, orden: str, 
     """`gasto`: escenario de gasto de la previsión (% sobre el previsto); `objetivos`: citas objetivo por tipo
     para «cuánto gasto haría falta». `ejemplo`: modo ejemplo explícito; sin él, solo filas reales."""
     from panel import campana_general as cg
+    from panel import gads as pg_ads
     from panel import prevision as pp
     org = contrato.origenes(modos, "marketing", ejemplo)
     ocasion_b = ocasion(pg, org["ocasion"], conc) if tipo == "VO" else None
@@ -730,5 +731,6 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, orden: str, 
         "pasadas": pasadas(pg, org["pasadas"], tipo), "origenes": org,
         "trafico": trafico(pg, org["trafico"], tipo),
         "mes": ultimas_semanas(pg, org["mes"], tipo), "referencias": referencias(pg, org["referencias"], tipo),
+        "google_ads": pg_ads.marketing(pg, org["google_ads"], tipo, conc),
         "alertas": pal.bloque_rol(pg, org["alertas"], "marketing", tipo),
     }

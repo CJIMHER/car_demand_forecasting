@@ -221,25 +221,32 @@ class Correlacion:
         return r is not None and n > 0 and abs(r) > 1.96 / math.sqrt(n)
 
 
-def correlaciones(senal: Serie, objetivo: Serie, gasto: Serie, retardo_maximo: int, minimas: int) -> list[Correlacion]:
-    todas = sorted(set(senal) | set(objetivo) | set(gasto))
+def correlaciones(senal: Serie, objetivo: Serie, gasto: Serie, retardo_maximo: int, minimas: int,
+                  otros: tuple[Serie, ...] = ()) -> list[Correlacion]:
+    """`otros`: más series que quita la parcial, además del gasto de Meta (de las semanas t y t−k)."""
+    controles = (gasto, *otros)
+    todas = sorted(set(senal).union(objetivo, *controles))
     if not todas:
         return []
     semanas = [todas[0] + i * UNA_SEMANA for i in range((todas[-1] - todas[0]).days // 7 + 1)]
-    x, y, g = _dlog(senal, semanas), _dlog(objetivo, semanas), _dlog(gasto, semanas)
+    x, y, gs_ = _dlog(senal, semanas), _dlog(objetivo, semanas), [_dlog(c, semanas) for c in controles]
     salida = []
     for k in range(retardo_maximo + 1):
         xk = np.concatenate([np.full(k, np.nan), x[:len(x) - k]]) if k else x
-        gk = np.concatenate([np.full(k, np.nan), g[:len(g) - k]]) if k else g
+        zs = [z for g in gs_ for z in ((g, np.concatenate([np.full(k, np.nan), g[:len(g) - k]])) if k else (g,))]
         ok = ~np.isnan(xk) & ~np.isnan(y)
         n = int(ok.sum())
         r = _corr(xk[ok], y[ok]) if n >= minimas else None
-        okp = ok & ~np.isnan(g) & ~np.isnan(gk)
+        okp = ok.copy()
+        for z in zs:
+            okp &= ~np.isnan(z)
         np_ = int(okp.sum())
         rp = None
         if np_ >= minimas:
-            Z = np.column_stack([np.ones(np_), g[okp], gk[okp]])
-            rp = _corr(_residuos(xk[okp], Z), _residuos(y[okp], Z))
+            Z = np.column_stack([np.ones(np_), *(z[okp] for z in zs)])
+            ex, ey = _residuos(xk[okp], Z), _residuos(y[okp], Z)
+            # Una señal que es uno de los controles deja un residuo de puro redondeo: no hay correlación que dar
+            rp = _corr(ex, ey) if min(np.std(ex), np.std(ey)) > 1e-9 else None
         salida.append(Correlacion(k, n, r, np_, rp))
     return salida
 

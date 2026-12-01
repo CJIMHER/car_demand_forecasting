@@ -79,6 +79,9 @@ class Concesionario:
     ciudad: str = ""
     # Fuentes en pausa (fuentes_en_pausa), por nombre
     pausas: tuple[Pausa, ...] = ()
+    # Orígenes de Walcu que cuentan como Google Ads, y si la web con etiqueta UTM de Meta pasa a Meta (google_ads)
+    gads_origenes: tuple[str, ...] = ()
+    gads_meta_a_meta: bool = False
 
     def pausa(self, fuente: str) -> Pausa | None:
         return next((p for p in self.pausas if p.fuente == fuente), None)
@@ -152,6 +155,7 @@ def cargar(fichero: Path | None = None) -> Concesionario:
                                                if _plegar(e))),
         ciudad=str(propio.get("ciudad") or "").strip() or PROVINCIAS[prov],
         pausas=tuple(_pausas(cfg).values()),
+        **_google_ads(cfg),
     )
 
 
@@ -184,6 +188,17 @@ def _pausas(cfg: dict) -> dict[str, Pausa]:
                                      "y «motivo»")
         pausas[fuente] = Pausa(fuente, desde, motivo)
     return pausas
+
+
+def _google_ads(cfg: dict) -> dict:
+    g = cfg.get("google_ads") or {}
+    origenes = (g.get("origenes") or []) if isinstance(g, dict) else None
+    a_meta = g.get("web_etiquetada_meta_a_meta", False) if isinstance(g, dict) else None
+    if not isinstance(origenes, list) or not isinstance(a_meta, bool):
+        raise ErrorConfiguracion("config/concesionario.yaml: google_ads lleva «origenes» (lista) y "
+                                 "«web_etiquetada_meta_a_meta» (true o false)")
+    return {"gads_origenes": tuple(dict.fromkeys(_plegar(o) for o in origenes if _plegar(o))),
+            "gads_meta_a_meta": a_meta}
 
 
 def _marcas(propio: dict, clave: str) -> tuple[str, ...]:

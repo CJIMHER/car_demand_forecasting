@@ -29,6 +29,7 @@ from panel import alertas as pal
 from panel import campana_general as cg
 from panel import contrato
 from panel import formato as fmt
+from panel import gads as ga
 from panel import negocio as ng
 from panel import precio as pr
 from panel import prevision as pv
@@ -194,6 +195,7 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, tipo: str, h
         "ventas_mes": ventas_mes, "ventas_crm": ventas_crm, "salidas": salidas, "prevision": pv.direccion(pg, org["prevision"], tipo), "alertas": alertas, "edad": edad, "mercado": mercado(pg, conc, tipo),
         "precio": pr.bloque(pg, conc, org["precio"], modelo_vo, f"/direccion?tipo={tipo}", "#direccion"),
         "campana_general": cg.bloque(pg, org["campana_general"], tipo),
+        "google_ads": ga.ultimos(pg, org["google_ads"], tipo, conc),
         "origenes": org,
     }
 

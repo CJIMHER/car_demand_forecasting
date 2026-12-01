@@ -1,5 +1,23 @@
 # Cambios
 
+## 2026-12-01 · Google Ads en Marketing y GA4 por canal (rama hito-1b-google-ads)
+
+- **Facturas de Google Ads** (`make gads-cargar`, migración 0027): por mes de factura, sin repartir por semanas; cada
+  carga sustituye los meses que trae. Sitio preparado para el gasto real, sin implementar.
+- **Atribución** (`config/concesionario.yaml`, `google_ads`): toda la web y el origen Google Ads;
+  `web_etiquetada_meta_a_meta`, por defecto false.
+- **Etiqueta UTM de los leads de la web** (`make walcu-etiqueta-cargar`; `make walcu-agregar` genera también el CSV):
+  solo para el reparto, nunca para los totales.
+- **Panel**: bloque «Google Ads» en Marketing (3 últimos meses completos con «provisional», referencia por año, de dónde
+  vienen los leads de la web) y tarjeta en Dirección. `make referencias-gads`. Sin alertas y sin tocar la previsión.
+- **GA4 por grupo de canal** (`grupos_ga4` de `config/ga4_intencion.yaml`): google_ads, meta, organico_google, directo y
+  otros, por semana, y Google Ads por campaña. Los canales antiguos no cambian. Hay que relanzar
+  `make ga4-series DESDE=2023-06-05`.
+- **`make ga4-explorar`, sección 7**; **`make gads-ga4-informe`** (protocolo fijado en `config/google_ads.yaml`);
+  **`make ga4-series-exportar`**.
+- Puesta en marcha: `infra/deploy.md`, 7.21. Decisiones: `docs/hitos/hito_1b_google_ads_resumen.md`. Pruebas:
+  `tests/test_google_ads.py`.
+
 ## 2026-11-26 · GA4: ajustes de páginas, eventos por dominio y empresas del grupo (rama hito-2-ga4-ajustes)
 
 Con la salida real de `make ga4-explorar`:

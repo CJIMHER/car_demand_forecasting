@@ -288,11 +288,15 @@ def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas | None = None, cru
         if v_ok:
             x["m_ventas"].add(semana)
             x["gasto_ventas_cents"] += g
-    for (semana, camp, tipo), vals in walcu.items():
+    # Con google_ads.web_etiquetada_meta_a_meta, los leads de la web con etiqueta UTM de Meta cuentan aquí (solo en
+    # las referencias: ni en las campañas ni en la previsión, que lee panel_campana_semana)
+    from ingesta import gads
+    de_web = [(s, t, {**dict.fromkeys(CAMPOS_WALCU, 0), **w, "leads_sin_zona": w["leads"],
+                      "ventas_con_cita": w["ventas"]}) for (s, t), w in gads.traspaso_meta(pg, conc).items()]
+    for semana, tipo, w in [(s, t, dict(zip(CAMPOS_WALCU, v))) for (s, _, t), v in walcu.items()] + de_web:
         if semana not in semanas_ref:
             continue
         c_ok, v_ok = completas[semana]
-        w = dict(zip(CAMPOS_WALCU, vals))
         for t in (tipo, "todo"):
             x = r(semana, t)
             for k in CAMPOS_WALCU:
@@ -372,7 +376,7 @@ def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas | None = None, cru
                     excluidas["meta_campanas"], excluidas["walcu_filas"], excluidas["walcu_leads"])
     return {"campanas_semana": len(filas), "sin_cruce": len(informe), "referencias": len(ref),
             "leads_facebook_con_campana_de_meta_pct": round(leads_cruce / leads_fb * 100, 1) if leads_fb else None,
-            "otras_marcas": excluidas}
+            "otras_marcas": excluidas, "google_ads": gads.actualizar(pg, conc)}
 
 
 # --------------------------------------------------------------------------- informe (make referencias-meta)

@@ -1,0 +1,25 @@
+# Google Ads: referencias del panel (ingesta/gads.py) y protocolo de make gads-ga4-informe (analitica/gads_ga4.py).
+# Los orígenes de Walcu que cuentan como Google Ads son de cada concesionario: config/concesionario.yaml, google_ads.
+
+panel:
+  ventana_meses: 3            # últimos meses completos del bloque de Marketing (no todos los meses hay factura)
+  # Referencia de un año: hasta el último mes cuyas semanas tenían todas, al cargar Walcu, al menos estas semanas
+  # de antigüedad
+  semanas_maduracion: 8
+
+# ------------------------------------------------------------------ make gads-ga4-informe
+# Fijado antes de ver los datos: no se cambia para que salga un resultado.
+informe:
+  # Semana apagada: sesiones de google_ads por debajo de este % de su mediana de las N semanas anteriores. Con una
+  # mediana menor que mediana_minima no se juzga (dividir entre casi nada inventaría apagados).
+  apagado_pct: 10
+  apagado_semanas: 8
+  mediana_minima: 20
+  # Episodio: semana apagada sin ninguna apagada en las semanas de antes; cambio medio de las siguientes (desde la
+  # del apagado) frente a las anteriores. Con menos de episodios_minimos no se concluye nada.
+  episodio_semanas: 4
+  episodios_minimos: 3
+  retardo_maximo: 4           # ¿arrastra Google Ads el orgánico?: sesiones de google_ads de la semana t−k
+  semanas_minimas: 26
+  # Por campaña y trimestre, las de menos sesiones que esto van juntas («resto»)
+  sesiones_minimas_campana: 30

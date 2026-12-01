@@ -3,6 +3,8 @@
 Uso:
   .venv/bin/python scripts/walcu_agregar.py ENTRADA.xlsx|ENTRADA.csv SALIDA.csv [--excluidos FICHERO]
   make walcu-agregar ENTRADA=… SALIDA=… [EXCLUIDOS=…]
+      Escribe además <SALIDA>_web_etiqueta.csv: leads de la web por semana, tipo y etiqueta UTM (etiquetas_web de
+      config/walcu_export.yaml), para  make walcu-etiqueta-cargar. Sin las columnas UTM en la exportación, no.
   .venv/bin/python scripts/walcu_agregar.py --negociaciones NEGOCIACIONES.xlsx --ventas VENTAS.csv [--excluidos …]
   make walcu-ventas-agregar NEGOCIACIONES=… SALIDA=… [EXCLUIDOS=…]
 
@@ -75,6 +77,7 @@ import yaml  # noqa: E402
 
 from ingesta import concesionario as cc  # noqa: E402
 from ingesta import walcu  # noqa: E402
+from ingesta import walcu_etiqueta  # noqa: E402
 from ingesta.campanas import ETIQUETA, plegar  # noqa: E402
 
 PRIMERA_VN_VO = re.compile(r"(vn|vo)(?![a-z0-9])")      # VN o VO al principio del nombre
@@ -245,6 +248,11 @@ class Agregador:
                          for a in [nombre, *(alias or [])]}
         if conc.web:
             self.origenes[plegar(conc.web)] = conc.web
+        self.reglas_etiqueta = [(r["etiqueta"], *({plegar(x) for x in r.get(k) or []}
+                                                  for k in ("fuente", "medio", "medio_contiene")))
+                                for r in cfg.get("etiquetas_web") or []]
+        self.etiquetas: dict[tuple, Counter] = defaultdict(Counter)
+        self.con_utm = False                 # la exportación trae las columnas UTM
         self.filas: dict[tuple, Counter] = defaultdict(Counter)
         self.cuentas = Counter()
         self.estados, self.tipos_vistos, self.motivos = Counter(), Counter(), Counter()
@@ -283,7 +291,18 @@ class Agregador:
         self.cuentas["tipo_por_defecto"] += 1
         return self.tipo_defecto
 
+    def etiqueta(self, lead: dict) -> str:
+        """google_ads, meta, sin_etiqueta u otros, por UTM Source y UTM Medium (etiquetas_web)."""
+        fuente, medio, campana = (plegar(lead.get(f"utm_{c}")) for c in ("source", "medium", "campaign"))
+        if not (fuente or medio or campana):
+            return "sin_etiqueta"
+        for nombre, fuentes, medios, partes in self.reglas_etiqueta:
+            if fuente in fuentes or medio in medios or any(p in medio for p in partes):
+                return nombre
+        return "otros"
+
     def anadir(self, lead: dict) -> None:
+        self.con_utm = self.con_utm or {"utm_source", "utm_medium", "utm_campaign"} <= set(lead)
         self.cuentas["leidos"] += 1
         if self.excluidos and plegar(lead.get("comercial")) in self.excluidos:
             self.cuentas["excluidos"] += 1
@@ -317,6 +336,12 @@ class Agregador:
         a["citas"] += cita
         a["ventas"] += cita and any(v in estado for v in self.ventas)
         a["num_inexistente"] += any(m in motivo for m in self.inexistente)
+        if self.conc.web and origen == self.conc.web:
+            e = self.etiquetas[((d - timedelta(days=d.weekday())).isoformat(), tipo, self.etiqueta(lead))]
+            e["leads"] += 1
+            e["citas"] += cita
+            e["ventas"] += cita and any(v in estado for v in self.ventas)
+            e["num_inexistente"] += any(m in motivo for m in self.inexistente)
         self.estados[estado or "(vacío)"] += 1
         self.tipos_vistos[tipo_crudo or "(vacío)"] += 1
         if motivo:
@@ -328,6 +353,17 @@ class Agregador:
         w.writerow(walcu.COLUMNAS)
         for (semana, origen, campana, tipo), a in sorted(self.filas.items()):
             w.writerow([semana, origen, campana, tipo] + [a[c] for c in walcu.NUMEROS])
+        return salida.getvalue().encode("utf-8")
+
+    def csv_etiquetas(self) -> bytes | None:
+        """CSV de make walcu-etiqueta-cargar; None sin columnas UTM o sin leads de la web."""
+        if not (self.con_utm and self.etiquetas):
+            return None
+        salida = io.StringIO()
+        w = csv.writer(salida, lineterminator="\n")
+        w.writerow(walcu_etiqueta.COLUMNAS)
+        for clave, a in sorted(self.etiquetas.items()):
+            w.writerow([*clave, *(a[c] for c in walcu_etiqueta.COLUMNAS[3:])])
         return salida.getvalue().encode("utf-8")
 
     def registro(self) -> str:
@@ -451,7 +487,7 @@ def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | Non
     columnas = dict(cfg["columnas"])
     if not excluidos:
         columnas.pop("comercial", None)          # sin excluidos, la columna del comercial no se lee
-    for lead in leer(entrada, columnas):
+    for lead in leer(entrada, columnas, frozenset(cfg.get("opcionales") or [])):
         ag.anadir(lead)
     return ag
 
@@ -473,6 +509,9 @@ def main(argv=None) -> int:
         ag = agregar(args.entrada, excluidos=leer_excluidos(args.excluidos))
         contenido = ag.csv()
         v = walcu.validar(contenido)              # la misma validación que en el servidor
+        etiquetas = ag.csv_etiquetas()
+        if etiquetas is not None:
+            walcu_etiqueta.validar(etiquetas)
     except (ErrorExportacion, walcu.ErrorWalcu, OSError, zipfile.BadZipFile, KeyError) as exc:
         print(f"No se ha escrito nada: {type(exc).__name__ if isinstance(exc, KeyError) else exc}", file=sys.stderr)
         return 1
@@ -486,6 +525,12 @@ def main(argv=None) -> int:
               "(prefijos_excluidos y palabras_excluidas de config/concesionario.yaml).")
     print(f"Escrito {args.salida.name}: {len(v.filas)} filas." + "".join(f"\nAviso: {a}." for a in v.avisos))
     print(f"Para cargarlo en el servidor: make walcu-cargar FICHERO=<ruta en el servidor>/{args.salida.name}")
+    if etiquetas is None:
+        print("Sin CSV de etiquetas de la web: la exportación no trae las columnas UTM o no hay leads de la web.")
+    else:
+        otro = args.salida.with_name(f"{args.salida.stem}_web_etiqueta.csv")
+        otro.write_bytes(etiquetas)
+        print(f"Escrito {otro.name}. En el servidor: make walcu-etiqueta-cargar FICHERO=<ruta en el servidor>/{otro.name}")
     return 0
 
 

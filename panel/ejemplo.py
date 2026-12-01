@@ -538,6 +538,7 @@ def generar(hoy: date, conc: Concesionario) -> dict[str, list[dict]]:
     _ventas_crm(filas, hoy, conc)
     _campana_general(filas, hoy)
     _prevision(filas, hoy, conc)
+    _google_ads(filas, hoy)
     return filas
 
 
@@ -801,6 +802,29 @@ def _referencias(filas: dict[str, list[dict]], fin_meta: date) -> None:
             "dia": fin_meta, "anio": a, "tipo": "todo", "desde_semana": lunes1,
             "hasta_semana": lunes1 + timedelta(days=7 * (semanas - 1)), "semanas": semanas,
             "semanas_citas": s_citas, "semanas_ventas": s_ventas, **total})
+
+
+
+def _google_ads(filas: dict[str, list[dict]], hoy: date) -> None:
+    """Google Ads: 18 meses de facturas y leads, los 2 últimos sin madurar, y 3 trimestres de etiquetas."""
+    mes = hoy.replace(day=1)
+    for i in range(1, 19):
+        mes = (mes - UN_DIA).replace(day=1)
+        for tipo, euros, leads in (("VN", 3000, 90), ("VO", 1000, 12)):
+            filas["panel_gads_mes"].append({
+                "dia": hoy - UN_DIA, "mes": mes, "tipo": tipo, "inversion_cents": euros * 100,
+                "fuente_inversion": "facturas", "leads": leads + i % 5, "citas": leads // 8, "ventas": leads // 10,
+                "num_inexistente": leads // 12, "citas_completas": i > 1, "ventas_completas": i > 2, "madura": i > 2})
+    q = hoy.replace(day=1, month=3 * ((hoy.month - 1) // 3) + 1)
+    for i in range(3):
+        for tipo, base in (("VN", 100), ("VO", 20)):
+            for etiqueta, parte in (("google_ads", 6), ("meta", 1), ("sin_etiqueta", 3)):
+                n = base * parte // 10
+                filas["panel_gads_etiqueta"].append({
+                    "dia": hoy - UN_DIA, "trimestre": q, "tipo": tipo, "etiqueta": etiqueta, "leads": n,
+                    "citas": n // 5, "ventas": n // 20, "num_inexistente": n // 10, "citas_completas": i > 0})
+        q = (q - UN_DIA).replace(day=1)
+        q = q.replace(month=3 * ((q.month - 1) // 3) + 1)
 
 
 # --------------------------------------------------------------------------- escritura

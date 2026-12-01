@@ -56,6 +56,13 @@ fuentes_en_pausa:
   vn_otros: {desde: 2026-11-25, motivo: "revisión jurídica"}
   colores: {desde: 2026-11-25, motivo: "revisión jurídica"}
 
+# Google Ads (regla del responsable de marketing): los leads, citas y ventas de Walcu de estos orígenes cuentan como
+# de Google Ads. Sin esta sección, el bloque de Google Ads no atribuye nada. Tras cambiarla: make referencias-gads.
+google_ads:
+  origenes: [volkswagen.avisa.es, Google Ads]
+  # true: los leads de la web con etiqueta UTM de Meta pasan a Meta (a sus referencias por año; nunca a la previsión)
+  web_etiquetada_meta_a_meta: false
+
 # Competencia directa en Sevilla. No cambia ninguna columna todavía; se deja aquí para el panel
 # y las alertas de los hitos siguientes.
 competencia:

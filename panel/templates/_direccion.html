@@ -166,6 +166,24 @@
     </section>
   </div>
 
+  <section aria-labelledby="t-dir-gads" class="tarjeta"{{ attrs("google_ads", d.google_ads) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-dir-gads">Google Ads con Walcu{% if d.google_ads.hay %}: {{ d.google_ads.periodo }}{% endif %}</h2>
+      <a class="boton-enlace" href="/marketing?tipo={{ d.tipo }}">Ver Marketing</a>
+    </div>
+    {{ marca(d.google_ads) }}
+    {% if d.google_ads.hay %}
+    {% set t = d.google_ads.total %}
+    <div class="cifras-marketing">
+      <div><span class="kpi-etiqueta">Inversión</span><span class="kpi-valor">{{ t.inversion }}</span></div>
+      <div><span class="kpi-etiqueta">Leads</span><span class="kpi-valor">{{ t.leads }}</span><span class="kpi-sub">€ / lead: {{ t.cpl }}</span></div>
+      <div><span class="kpi-etiqueta">Citas</span><span class="kpi-valor">{{ t.citas }}</span><span class="kpi-sub">€ / cita: {{ t.cpc }}{% if t.citas_prov %} · provisional{% endif %}</span></div>
+      <div><span class="kpi-etiqueta">Ventas</span><span class="kpi-valor">{{ t.ventas }}</span><span class="kpi-sub">€ / venta: {{ t.cpv }}{% if t.ventas_prov %} · provisional{% endif %}</span></div>
+    </div>
+    <p class="nota">Últimos {{ d.google_ads.n_meses }} meses completos. {{ d.google_ads.regla }}.{% if d.google_ads.segun_facturas %} Inversión según las facturas del proveedor.{% endif %}</p>
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
   <section aria-labelledby="t-dir-trafico" class="tarjeta"{{ attrs("trafico", d.trafico) }}>
     <h2 id="t-dir-trafico">Tráfico de la web por canal{% if d.trafico.hay %} · {{ d.trafico.desde }}–{{ d.trafico.hasta }}{% endif %}</h2>
     {{ marca(d.trafico) }}

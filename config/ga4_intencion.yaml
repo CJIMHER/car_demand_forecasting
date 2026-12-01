@@ -21,6 +21,24 @@ grupos_canal:
   google_ads: pagado
 pagado_ga4: [Paid Search, Paid Social, Paid Shopping, Paid Video, Paid Other, Display, Cross-network, Audio]
 
+# Grupos de canal (ingesta/ga4_grupos.py), además de los canales de arriba, que se conservan: separan Google Ads y
+# Meta. Solo del dominio de la marca (config/ga4_paginas.yaml, dominios.propios). En este orden, el primero con una
+# condición que casa entera; si ninguno, «otros». canal_ga4: sessionDefaultChannelGroup; fuente y medio, iguales;
+# fuente_palabra: una palabra de la fuente («l.facebook.com»). Sin mayúsculas ni tildes.
+# Tras cambiarlos: make ga4-series DESDE=2023-06-05.
+grupos_ga4:
+  google_ads:
+    - canal_ga4: [Paid Search, Cross-network]
+    - {fuente: [google], medio: [cpc]}
+  meta:
+    - canal_ga4: [Paid Social]
+    - {fuente_palabra: [facebook, fb, instagram, ig],
+       medio: [cpc, ppc, cpm, paid, paidsocial, paid_social, paid-social, paid social]}
+  organico_google:
+    - {canal_ga4: [Organic Search], fuente: [google]}
+  directo:
+    - canal_ga4: [Direct]
+
 # Eventos de GA4 que se cuentan (columna de la tabla → nombre del evento). Solo los de los dominios propios
 # (config/ga4_paginas.yaml, dominios.propios), siempre: ni los de otros subdominios del grupo, ni los de dominios
 # compartidos o sin dominio, ni los de páginas no comerciales. tipo: el tipo de stock del evento dentro del

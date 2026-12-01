@@ -202,3 +202,9 @@ carga de la exportación (solo añadir, sin tocar los hechos, sin fichero no fal
 mirar al futuro, niveles de color y cobertura frente a SQL directo, la nota de cobertura en su borde
 (89 % / 90 %), el filtro de color combinable y «Estado de las fuentes». El resumen del precálculo (`fuentes_estado`) lleva las
 filas de segmentos por nivel y los segundos, total y de segmentos.
+
+## Google Ads en GA4 (gads_ga4.py)
+
+`make gads-ga4-informe`: cuándo hubo Google Ads, de dónde vienen los leads de la web, si arrastra el orgánico, calidad del
+clic por campaña y señales para los leads de Google Ads. Protocolo fijado en `config/google_ads.yaml`. No toca la previsión
+ni el panel. `make ga4-series-exportar`: CSV agregado con columnas cerradas. Pruebas: `tests/test_google_ads.py`.

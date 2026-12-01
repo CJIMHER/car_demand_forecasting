@@ -19,6 +19,9 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   Código postal, Sede, Equipo y, solo si hay comerciales excluidos, Vendedor); las demás no se leen. Código
   postal, Sede, Equipo y Vendedor no se escriben nunca. El `.xlsx` se lee
   con la biblioteca estándar, sin dependencias nuevas.
+- **Etiquetas de la web**: escribe además `<salida>_web_etiqueta.csv` (leads de la web por semana, tipo y etiqueta UTM)
+  para `make walcu-etiqueta-cargar`, con las reglas de `etiquetas_web`. Lee UTM Source, UTM Medium y UTM Campaign, que no
+  se escriben; si la exportación no las trae, no se genera.
 - **Comerciales excluidos**: fichero local opcional, por defecto `~/cdf_walcu/comerciales_excluidos.txt`
   (otro con `EXCLUIDOS=…` o `--excluidos`), un nombre por línea (sin mayúsculas ni tildes; `#` comenta). Sus
   leads se descartan antes de agregar. Lleva nombres: **no se versiona** (`.gitignore`), no se copia al

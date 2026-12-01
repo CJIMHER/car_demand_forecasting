@@ -15,6 +15,11 @@ consulta la GA4 Data API y enseña en pantalla:
   6. Los eventos de intención (config/ga4_intencion.yaml) por dominio, y si cuentan en las series (solo los de
      los dominios propios).
 
+  7. Google Ads y canales del dominio de la marca: las 30 combinaciones de fuente y medio y los grupos de canal (los de
+     GA4 y los de grupos_ga4), con sus sesiones y eventos de lead; las campañas del grupo google_ads; y si
+     advertiserAdCost devuelve datos (cuenta de Google Ads vinculada). Si GA4 no admite una consulta, se dice y se
+     sigue con el resto.
+
 Solo agregados: ninguna dimensión de usuario ni identificador; de las páginas, solo la ruta (sin
 parámetros). No guarda nada: ni en Postgres, ni en el bucket, ni en fuentes_estado.
 
@@ -38,6 +43,7 @@ from datetime import date, datetime, timedelta
 
 from ingesta import conectores as cx
 from ingesta import ga4
+from ingesta import ga4_grupos as gg
 from ingesta import ga4_paginas as gp
 from ingesta import ga4_series as gs
 from ingesta.scrapers_vw import hoy_madrid
@@ -265,6 +271,69 @@ def _f(d: date | None) -> str:
     return d.strftime("%d/%m/%Y") if d else "—"
 
 
+FUENTES_MEDIO = 30
+CANAL = ["sessionSource", "sessionMedium", "sessionDefaultChannelGroup"]
+
+
+def seccion_google_ads(cli: Cliente, desde: date, hasta: date, tipos: gp.Paginas, cfg: gs.Config,
+                       escribir: Callable[[str], None]) -> None:
+    escribir("\n== 7. Google Ads y canales en el dominio de la marca (últimos 12 meses; config/ga4_intencion.yaml, "
+             "grupos_ga4)")
+    propio = gg.en("hostName", tipos.propios)
+    leads = {"filter": {"fieldName": "eventName",
+                        "inListFilter": {"values": sorted(cfg.eventos[c][0] for c in gs.LEADS)}}}
+
+    def intentar(que: str, dims: list[str], mets: list[str], filtro: dict | None) -> list | None:
+        try:
+            return cli.informe(desde, hasta, dims, mets, filtro=filtro)
+        except cx.ErrorDescarga as exc:
+            escribir(f"  GA4 no ha respondido a «{que}» ({', '.join(dims) or 'sin dimensiones'} con "
+                     f"{', '.join(mets)}): {exc}. Se sigue con el resto.")
+            return None
+
+    def tabla(titulo: str, sesiones: Counter, eventos: Counter, maximo: int | None = None) -> None:
+        escribir(f"  {titulo}:")
+        claves = sorted(set(sesiones) | set(eventos), key=lambda k: (-sesiones[k], -eventos[k], k))[:maximo]
+        ancho = max([len(k) for k in claves] + [6])
+        escribir(f"    {'':<{ancho}}  {'sesiones':>10}  {'ev. de lead':>11}")
+        for k in claves:
+            escribir(f"    {k:<{ancho}}  {_n(sesiones[k]):>10}  {_n(eventos[k]):>11}")
+
+    def dos(que: str, dims: list[str]) -> tuple[list, list] | None:
+        s = intentar(f"{que}: sesiones", dims, ["sessions"], propio)
+        e = intentar(f"{que}: eventos de lead", dims, ["eventCount"], gg.y_filtro([propio, leads]))
+        return None if s is None and e is None else (s or [], e or [])
+
+    def contar(filas: list, clave: Callable[[list[str]], str | None]) -> Counter:
+        c: Counter = Counter()
+        for d, m in filas:
+            k = clave(d)
+            if k is not None:
+                c[k] += int(_num(m[0]))
+        return c
+
+    canal = dos("fuente, medio y canal", CANAL)
+    if canal:
+        for titulo, clave, maximo in (
+                (f"Las {FUENTES_MEDIO} combinaciones de fuente y medio", lambda d: f"{d[0]} / {d[1]}", FUENTES_MEDIO),
+                ("Grupos de canal de GA4", lambda d: d[2] or "(not set)", None),
+                ("Grupos de config/ga4_intencion.yaml", lambda d: cfg.grupos.grupo(*d[:3]), None)):
+            tabla(titulo, *(contar(f, clave) for f in canal), maximo)
+    campanas = dos("campañas de Google Ads", [*CANAL, "sessionCampaignName"])
+    if campanas:
+        de = [contar(f, lambda d: d[3] if cfg.grupos.grupo(*d[:3]) == gg.GOOGLE_ADS else None) for f in campanas]
+        if any(de):
+            tabla("Campañas del grupo google_ads", *de)
+        else:
+            escribir("  Campañas del grupo google_ads: ninguna.")
+    coste = intentar("coste de Google Ads", [], ["advertiserAdCost"], None)
+    if coste is not None:
+        total = sum(_num(m[0]) for _, m in coste)
+        escribir(f"  advertiserAdCost: {_n(round(total, 2))} de la propiedad (sin filtro de dominio). "
+                 + ("Devuelve datos: indica que hay una cuenta de Google Ads vinculada (o un coste importado)." if total
+                    else "Sin datos: no parece que la cuenta de Google Ads esté vinculada."))
+
+
 def explorar(entorno: Mapping[str, str], hoy: date, escribir: Callable[[str], None] = print, todas: bool = False,
              tipos: gp.Paginas | None = None, dormir=time.sleep, firmar=ga4.jwt_firmado,
              ejemplos: bool = False) -> int:
@@ -366,6 +435,7 @@ def explorar(entorno: Mapping[str, str], hoy: date, escribir: Callable[[str], No
             cuenta = ("no (solo exploración)" if e not in en_series else
                       "sí" if trato == "propio" else f"no ({TRATO[trato].split(':')[0]})")
             escribir(f"  {e if i == 0 else '':<{ancho_e}}  {h:<{ancho_d}}  {_n(n):>10}  {cuenta}")
+    seccion_google_ads(cli, desde, hasta, tipos, cfg_series, escribir)
     escribir(f"\nPeticiones a la API: {cli.peticiones}. No se ha guardado nada.")
     return 0
 

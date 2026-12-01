@@ -429,5 +429,71 @@
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 
+  {% set g = d.google_ads %}
+  {% macro fila_gads(f) %}
+          <tr data-tipo="{{ f.tipo }}"{% if f.anio %} data-anio="{{ f.anio }}"{% endif %}>
+            <th scope="row" class="izq">{{ f.nombre }}</th>
+            <td data-etiqueta="Inversión">{{ f.inversion }}</td>
+            <td data-etiqueta="Leads">{{ f.leads }}</td>
+            <td data-etiqueta="Citas"{% if f.citas_prov %} class="provisional"{% endif %}>{{ f.citas }}{% if f.citas_prov %}<span class="n">provisional</span>{% endif %}</td>
+            <td data-etiqueta="Ventas"{% if f.ventas_prov %} class="provisional"{% endif %}>{{ f.ventas }}{% if f.ventas_prov %}<span class="n">provisional</span>{% endif %}</td>
+            <td data-etiqueta="€ / lead">{{ f.cpl }}</td>
+            <td data-etiqueta="€ / cita" class="fuerte{% if f.citas_prov %} provisional{% endif %}">{{ f.cpc }}{% if f.citas_prov and f.cpc != '—' %}<span class="n">provisional</span>{% endif %}</td>
+            <td data-etiqueta="€ / venta" class="fuerte{% if f.ventas_prov %} provisional{% endif %}">{{ f.cpv }}{% if f.ventas_prov and f.cpv != '—' %}<span class="n">provisional</span>{% endif %}</td>
+          </tr>
+  {% endmacro %}
+  {% macro cabecera_gads(titulo) %}
+        <thead><tr><th scope="col" class="izq">{{ titulo }}</th><th scope="col">Inversión</th><th scope="col">Leads</th><th scope="col">Citas</th><th scope="col">Ventas</th><th scope="col">€ / lead</th><th scope="col">€ / cita</th><th scope="col">€ / venta</th></tr></thead>
+  {% endmacro %}
+  <section aria-labelledby="t-gads" class="tarjeta seccion"{{ attrs("google_ads", g) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-gads">Google Ads{% if g.hay_meses %}: {{ g.periodo }}{% endif %}</h2>
+      {{ marca(g) }}
+    </div>
+    {% if g.hay %}
+    <p class="nota">{{ g.regla }}</p>
+    {% if g.hay_meses %}
+    {% if g.segun_facturas %}<p class="nota">Inversión según las facturas del proveedor</p>{% endif %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-gads">
+        {{ cabecera_gads("Últimos " ~ g.n_meses ~ " meses completos") }}
+        <tbody>
+          {% for f in g.filas %}{{ fila_gads(f) }}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if g.referencias %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-gads-referencias">
+        {{ cabecera_gads("Referencia por año") }}
+        <tbody>
+          {% for f in g.referencias %}{{ fila_gads(f) }}{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="nota">Los totales de un año incompleto no se comparan con los de uno completo; los costes, sí.</p>
+    {% endif %}
+    {% endif %}
+    {% if g.web %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-gads-web">
+        <caption class="izq">De dónde vienen los leads de la web: leads y qué parte acaba en cita</caption>
+        <thead><tr><th scope="col" class="izq">Trimestre</th>{% for e in g.etiquetas %}<th scope="col">{{ e }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for q in g.web %}
+          <tr>
+            <th scope="row" class="izq">{{ q.trimestre }}{% if q.provisional %}<span class="n">provisional</span>{% endif %}</th>
+            {% for c in q.celdas %}<td data-etiqueta="{{ g.etiquetas[loop.index0] }}" data-web="{{ c.etiqueta }}">{{ c.leads }}<span class="n">{{ c.tasa }} a cita</span></td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if tecnico %}<p class="nota">Etiqueta: UTM Source y UTM Medium del lead (etiquetas_web de config/walcu_export.yaml). Sale de otra agregación que los totales de arriba: sirve para el reparto, no para sumar.</p>{% endif %}
+    {% endif %}
+    {% if tecnico %}<p class="nota">Cada semana va al mes de su jueves; las citas y las ventas, a la semana del lead. La referencia de un año llega hasta el último mes maduro (config/google_ads.yaml).</p>{% endif %}
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
   {{ lista_alertas(d.alertas, "Alertas para marketing", "t-alertas-marketing") }}
 </div>

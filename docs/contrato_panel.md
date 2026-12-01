@@ -542,6 +542,23 @@ costes (su gasto no se reparte).
 
 Las de 2025 (`criterios_meta.c.referencia_anio`) son la «media» de las reglas c y d.
 
+### panel_gads_mes y panel_gads_etiqueta · Google Ads
+
+Las rehace `ingesta/gads.py` con origen `real` tras cada carga de Walcu, de facturas o de etiquetas, tras las descargas de
+Meta y GA4 y con `make referencias-gads`. `dia`: el último día de carga de Walcu.
+
+- **panel_gads_mes**. Grano: mes completo × tipo (VN, VO). Cada semana va al mes de su jueves. Completo: todas sus semanas
+  cargadas y terminadas, y no posterior a la última factura. `inversion_cents` (por mes de factura, sin IVA),
+  `fuente_inversion` (`facturas`; `gasto_real`, preparado), `leads`, `citas`, `ventas`, `num_inexistente` (Walcu, orígenes
+  de `google_ads.origenes` de `config/concesionario.yaml`, por semana del lead), `citas_completas`, `ventas_completas`
+  (cohorte de `config/campanas_walcu.yaml`) y `madura` (`semanas_maduracion` de `config/google_ads.yaml`).
+- **panel_gads_etiqueta**. Grano: trimestre × tipo × etiqueta UTM de los leads de la web (`google_ads`, `meta`,
+  `sin_etiqueta`, `otros`). `leads`, `citas`, `ventas`, `num_inexistente`, `citas_completas`. Sale de otra agregación que
+  los totales: solo sirve para el reparto.
+- **Cifras de Marketing**: últimos 3 meses completos (`ventana_meses`) por tipo, con «provisional»; referencia de los dos
+  últimos años, cada uno hasta su último mes maduro; y los leads de la web por trimestre y etiqueta con su tasa de cita.
+- **Cifras de Dirección**: la tarjeta de los últimos 3 meses completos.
+
 ### panel_campana_otra_marca · campañas de otras marcas del grupo
 
 - **Grano**: día × campaña de Meta de otra marca (`propio.prefijos_excluidos` y `propio.palabras_excluidas`

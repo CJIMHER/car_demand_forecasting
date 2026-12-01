@@ -170,6 +170,9 @@ def datos_ga4(factor=1):
     return sesiones, vistas, eventos
 
 
+CAMPANA = "VN Búsqueda"
+
+
 class Api:
     def __init__(self, semanas=(S1, S2, S3), datos=None, por_semana=None):
         self.peticiones, self.semanas = [], set(semanas)
@@ -190,7 +193,13 @@ class Api:
                 continue
             sesiones, vistas, eventos = self.por_semana.get(s, self.datos)
             assert dims[-1] == "hostName"
-            if dims[1] == "landingPage":
+            if "sessionCampaignName" in dims:
+                i = 1 if dims[1] == "landingPage" else 2
+                base = sesiones if i == 1 else eventos
+                # como GA4: solo el dominio propio y Paid Search, Cross-network o google/cpc
+                filas += [([_sem(s), *f[1:4 + i], CAMPANA, f[0]], f[4 + i:]) for f in base
+                          if f[0] == VW and (f[3 + i] in ("Paid Search", "Cross-network"))]
+            elif dims[1] == "landingPage":
                 filas += [([_sem(s), *f[1:5], f[0]], f[5:]) for f in sesiones]
             elif dims[1] == "pagePath":
                 filas += [([_sem(s), *f[1:5], f[0]], f[5:]) for f in vistas]
@@ -208,6 +217,11 @@ class Api:
         for s in self.semanas:
             if desde <= s <= hasta:
                 sesiones, vistas, eventos = self.por_semana.get(s, self.datos)
+                if "sessionCampaignName" in dims:
+                    i = 1 if dims[1] == "landingPage" else 2
+                    yield from (f for f in (sesiones if i == 1 else eventos)
+                                if f[0] == VW and f[3 + i] in ("Paid Search", "Cross-network"))
+                    continue
                 yield from {"landingPage": sesiones, "pagePath": vistas}.get(dims[1], eventos)
 
     def informes(self):

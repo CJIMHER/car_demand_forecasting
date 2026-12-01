@@ -18,7 +18,8 @@ PYTHON ?= .venv/bin/python
 .PHONY: help comprobar-entorno deploy migrar cargar comprobar recuento concesionarios remarcar-propio \
         estado copia restaurar-prueba test hora logs ps psql precalcular salidas-diagnostico panel-deploy panel-rol \
         panel-comprobar panel-logs usuario-alta usuario-baja usuario-rol usuario-restablecer usuarios panel-dev \
-        ejemplo-cargar ejemplo-borrar alertas meta ga4 ga4-explorar ga4-series ga4-intencion-informe campanas gtrends gtrends-enlaces gtrends-subir \
+        ejemplo-cargar ejemplo-borrar alertas meta ga4 ga4-explorar ga4-series ga4-intencion-informe gads-cargar walcu-etiqueta-cargar referencias-gads \
+        gads-ga4-informe ga4-series-exportar campanas gtrends gtrends-enlaces gtrends-subir \
         meta-historico walcu-cargar walcu-ventas-cargar walcu-ventas-agregar walcu-agregar referencias-meta prevision walcu-api walcu-api-inicial \
         walcu-api-probar walcu-api-mapeo
 
@@ -187,6 +188,28 @@ ga4-intencion-informe: ## GA4: informe de las señales de intención frente a le
 	@mkdir -p salidas
 	$(JOBS) python -m analitica.ga4_intencion > salidas/ga4_intencion_$$(date +%F).txt
 	@echo "Informe: salidas/ga4_intencion_$$(date +%F).txt"
+
+gads-cargar: ## Facturas del proveedor de Google Ads: make gads-cargar FICHERO=/ruta.csv (sustituye los meses que trae)
+	@test -n "$(FICHERO)" -a -f "$(FICHERO)" || { echo "Uso: make gads-cargar FICHERO=/ruta/del/fichero.csv"; exit 1; }
+	$(JOBS) python -m ingesta.gads_facturas cargar --nombre "$(notdir $(FICHERO))" < "$(FICHERO)"
+
+walcu-etiqueta-cargar: ## Leads de la web por etiqueta UTM: make walcu-etiqueta-cargar FICHERO=/ruta.csv (sustituye las semanas que trae)
+	@test -n "$(FICHERO)" -a -f "$(FICHERO)" || { echo "Uso: make walcu-etiqueta-cargar FICHERO=/ruta/del/fichero.csv"; exit 1; }
+	$(JOBS) python -m ingesta.walcu_etiqueta cargar --nombre "$(notdir $(FICHERO))" < "$(FICHERO)"
+
+referencias-gads: ## Google Ads: rehace sus tablas (y las de Meta) y escribe la referencia por año y el reparto por etiqueta
+	$(JOBS) python -m ingesta.gads
+
+gads-ga4-informe: ## Google Ads en GA4: informe en salidas/gads_ga4_<día>.txt
+	@mkdir -p salidas
+	$(JOBS) python -m analitica.gads_ga4 informe > salidas/gads_ga4_$$(date +%F).txt
+	@echo "Informe: salidas/gads_ga4_$$(date +%F).txt"
+
+ga4-series-exportar: ## Series semanales de GA4 por canal y campaña, agregadas, en /opt/cdf/salida/ga4_series_<día>.csv
+	@install -d -m 750 /opt/cdf/salida
+	$(JOBS) python -m analitica.gads_ga4 exportar > /opt/cdf/salida/.ga4_series.tmp
+	@mv /opt/cdf/salida/.ga4_series.tmp /opt/cdf/salida/ga4_series_$$(date +%F).csv
+	@echo "Exportado: /opt/cdf/salida/ga4_series_$$(date +%F).csv"
 
 campanas: ## Reclasifica las campañas con config/campanas.yaml (Marketing y campañas sin regla)
 	$(JOBS) python -m ingesta.campanas

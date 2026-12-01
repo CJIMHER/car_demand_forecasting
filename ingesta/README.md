@@ -346,3 +346,15 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requi
 # En el servidor (Postgres desechable cdf_postgres_test)
 make test
 ```
+
+## Google Ads (gads.py, gads_facturas.py, walcu_etiqueta.py, ga4_grupos.py)
+
+- `gads_facturas.py` (`make gads-cargar`): facturas del proveedor (`fecha_factura, tipo, importe, campana`). Sustituye los
+  meses que trae. `walcu_etiqueta.py` (`make walcu-etiqueta-cargar`): leads de la web por etiqueta UTM; sustituye las
+  semanas que trae y solo sirve para el reparto. Las dos sobre `cargas_csv.py`: columnas cerradas, datos personales, bucket
+  antes de escribir y solo añadir.
+- `gads.py` (`make referencias-gads`): atribución (`google_ads` de `config/concesionario.yaml`), inversión por mes y
+  `panel_gads_mes` / `panel_gads_etiqueta`. El panel también lo importa (va en su Dockerfile).
+- `ga4_grupos.py`: grupos de canal de `config/ga4_intencion.yaml`; las series las escribe `ga4_series.py`.
+
+Pruebas: `tests/test_google_ads.py` (las de los ficheros reales se saltan sin `~/cdf_walcu`).

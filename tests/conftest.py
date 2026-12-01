@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 PREFIJOS_DEL_HOST = ("PANEL_", "TELEGRAM_", "RCLONE_", "POSTGRES_", "META_", "GA4_", "ALERTAS_", "WALCU_")
 VARIABLES_DEL_HOST = ("BUCKET", "BACKUP_PASSPHRASE", "CDF_DATABASE_URL", "CDF_SCRAPERS_DATA", "CDF_CONCESIONARIO",
                       "CDF_VERSIONES", "CDF_CAMPANAS", "CDF_COLORES", "CDF_ENV_FILE", "CDF_PYTHON", "CDF_SERVIDOR_IP",
-                      "CDF_GTRENDS", "CDF_GTRENDS_ENTRADA", "CDF_WALCU_API")
+                      "CDF_GTRENDS", "CDF_GTRENDS_ENTRADA", "CDF_WALCU_API", "CDF_GOOGLE_ADS", "CDF_GA4_INTENCION")
 
 
 def del_host(nombre: str) -> bool:
