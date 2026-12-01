@@ -18,6 +18,7 @@ import pytest
 from alertas import criterios as cr
 from alertas import motor
 from ingesta import campanas as cmp
+from ingesta import concesionario as cc
 from ingesta import conectores as cx
 from ingesta import meta, walcu
 from ingesta import referencias_meta as ref
@@ -514,7 +515,11 @@ def _leads(conc):
 
 @pytest.fixture
 def wa(tmp_path, monkeypatch):
-    """El script, sin leer nunca el fichero de comerciales excluidos real del Mac."""
+    """El script, sin leer nunca el fichero de comerciales excluidos real del Mac y sin consultas generales (piden la
+    columna «Llamante»; tienen sus pruebas)."""
+    from dataclasses import replace
+    cargar = cc.cargar
+    monkeypatch.setattr(cc, "cargar", lambda *a: replace(cargar(*a), consultas_generales=()))
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     import walcu_agregar
@@ -657,7 +662,7 @@ LEADS_CITAS = [
     ("L4", "", TEL, "En curso"),                 # presupuesto por teléfono sin negociación
     ("L5", "", TEL, "En curso"),                 # presupuesto por teléfono con negociación solo en la exportación
     ("L6", "", EXPO, "Perdido (Vendido)"),       # sin negociación: ni cita ni venta
-    ("L7", "", "", "En curso")]                  # negociación de otra sede: manda el lead
+    ("L7", "", "", "En curso")]                  # negociación de una sede excluida: no es cita
 NEGS = [("L1", "En curso", "Sevilla"), ("L2", "Perdida", "Sevilla"), ("L2", VENDIDA, "Sevilla"), ("L2", "En curso", "Sevilla"),
         ("L5", "En curso", "Sevilla"), ("L7", "En curso", "Covey Sevilla"), ("", VENDIDA, "Sevilla"), ("L99", VENDIDA, "Sevilla")]
 
@@ -685,11 +690,11 @@ def _citas(tmp_path, conc, formato="csv", leads=LEADS_CITAS, negs=NEGS, id_lead=
 
 def _con_opcion(wa, monkeypatch, conc, excluye):
     from dataclasses import replace
-    monkeypatch.setattr(wa.cc, "cargar", lambda *a: replace(conc, cita_excluye_telefono=excluye))
+    monkeypatch.setattr(wa.cc, "cargar", lambda *a: replace(conc, cita_excluye_telefono=excluye, consultas_generales=()))
 
 
 @pytest.mark.parametrize("formato", ["csv", "xlsx"])
-@pytest.mark.parametrize("excluye, citas, ventas", [(False, 5, 2), (True, 3, 1)])
+@pytest.mark.parametrize("excluye, citas, ventas", [(False, 4, 2), (True, 2, 1)])
 def test_citas_con_negociaciones(tmp_path, conc, capsys, wa, monkeypatch, excluye, citas, ventas, formato):
     _con_opcion(wa, monkeypatch, conc, excluye)
     entrada, negs = _citas(tmp_path, conc, formato)
@@ -705,7 +710,7 @@ def test_citas_con_negociaciones(tmp_path, conc, capsys, wa, monkeypatch, excluy
     assert csv_ventas.read_text().splitlines()[1:] == ["2026-11-23,VN,Golf,3"]
     registro = capsys.readouterr().out
     assert f"2 con negociación ({'no cuentan' if excluye else 'cuentan'}) y 1 sin ella" in registro
-    assert "segundas y siguientes del mismo lead: 2" in registro and "en sedes o equipos excluidos (cuentan; manda el lead): 1" in registro
+    assert "segundas y siguientes del mismo lead: 2" in registro and "solo de esas: 1, de ellos 0 con" in registro
     for t in (salida.read_text(), etiquetas.read_text(), csv_ventas.read_text(), registro):
         assert "L1" not in t and "L2" not in t and "Pérez" not in t
 
@@ -748,6 +753,111 @@ def test_opcion_de_citas_en_la_configuracion(tmp_path, conc):
     f.write_text(FICTICIO + "\ncita_excluye_presupuesto_telefono: quizás\n", encoding="utf-8")
     with pytest.raises(cc.ErrorConfiguracion, match="true o false"):
         cc.cargar(f)
+
+
+# ---- exclusiones: consultas generales, sedes y negociaciones (nombres inventados)
+
+LEADS_EXCL = [   # (llamante, vendedor, sede, origen); se quedan los cinco marcados
+    ("Marta Núñez", "Marta Núñez", "Sevilla", "Facebook"), ("Núñez Marta", "MARTA NUNEZ", "Sevilla", "Facebook"),
+    ("Marta  Nuñez", "Núñez, Marta", "Sevilla", "Facebook"),
+    ("Marta Núñez", "Otra Persona", "Sevilla", "Facebook"),        # solo llamante: se queda
+    ("Un Cliente", "Núñez Marta", "Sevilla", "Facebook"),          # solo vendedor: se queda
+    ("Otra Persona", "Otra Persona", "Sevilla", "Facebook"),       # los dos, pero no está en la lista: se queda
+    ("Marta Núñez Gil", "Marta Núñez", "Sevilla", "Facebook"),     # otra persona: se queda
+    ("", "", "Sevilla", "Facebook"),                               # vacíos: se queda
+    ("", "", "CARTUJA  motor Sur", "Facebook"), ("", "", "Sevilla", "www.CartujaMotor.com"),
+    ("", "", "Covey Sevilla", "Facebook")]
+
+
+def _excl(tmp_path, monkeypatch, conc, formato="csv", quitar=()):
+    from dataclasses import replace
+    monkeypatch.setattr(cc, "cargar", lambda *a: replace(conc, consultas_generales=(cc.persona("Marta Núñez"),)))
+    cab = ["Llamante", "Vendedor", "Sede", "Origen", "Detalle campaña", "Tipo de vehículo solicitado", "Fecha Lead",
+           "Id negociación creada", "Resultado última actividad", "Estado", "Motivo fracaso", "Código postal", "Equipo"]
+    filas = [cab] + [[*f, "Golf", "Nuevo", "10/11/2026", "", "", "", "", "", "VN"] for f in LEADS_EXCL]
+    dejar = [i for i, c in enumerate(cab) if c not in quitar]
+    filas = [[f[i] for i in dejar] for f in filas]
+    ruta = tmp_path / f"leads.{formato}"
+    if formato == "xlsx":
+        _xlsx(ruta, filas)
+    else:
+        with ruta.open("w", encoding="utf-8", newline="") as f:
+            csv.writer(f, delimiter=";").writerows(filas)
+    return str(ruta)
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx"])
+def test_consultas_generales_y_sedes_excluidas(tmp_path, conc, capsys, wa, monkeypatch, formato):
+    salida = tmp_path / "w.csv"
+    assert wa.main([_excl(tmp_path, monkeypatch, conc, formato), str(salida)]) == 0
+    assert sum(int(f["leads"]) for f in _filas(salida.read_text()).values()) == 5
+    registro = capsys.readouterr().out
+    for texto in ("Leads leídos: 11;", "en llamante y vendedor (no cuentan): 3;", "su propio marketing (no cuentan): 1;",
+                  "por sede u origen (no cuentan): 2;"):
+        assert texto in registro, texto
+    for personal in ("Marta", "Núñez", "Persona", "Cliente", "Cartuja"):
+        assert personal not in registro and personal not in salida.read_text()
+
+
+@pytest.mark.parametrize("columna", ["Llamante", "Vendedor"])
+def test_consultas_generales_sin_su_columna_no_escribe_nada(tmp_path, conc, capsys, wa, monkeypatch, columna):
+    salida = tmp_path / "w.csv"
+    assert wa.main([_excl(tmp_path, monkeypatch, conc, quitar=(columna,)), str(salida)]) == 1
+    assert columna in capsys.readouterr().err and not salida.exists()
+
+
+def test_negociaciones_de_sedes_excluidas_no_dan_cita_ni_venta(tmp_path, conc, capsys, wa):
+    vendido = "En curso (Cerrada / Vendido)"
+    leads = [("A", "N1", "", vendido),       # solo Cartuja, aunque el lead diga negociación y vendido: nada
+             ("B", "N2", "", vendido),       # Covey vendida y una nuestra en curso: cita, sin venta
+             ("C", "", "", "En curso"),      # Cartuja y una nuestra vendida: cita y venta
+             ("D", "N4", "", vendido),       # con su campo y sin negociación en la exportación: cita y venta
+             ("E", "", "", "En curso")]      # sede de otra marca, que no es de las excluidas: cita
+    negs = [("A", VENDIDA, "Cartuja Motor"), ("B", VENDIDA, "Covey"), ("B", "En curso", "Sevilla"),
+            ("C", "En curso", "cartuja motor"), ("C", VENDIDA, "Sevilla"), ("E", "En curso", "SEAT Córdoba")]
+    entrada, n = _citas(tmp_path, conc, leads=leads, negs=negs)
+    salida, v = tmp_path / "w.csv", tmp_path / "v.csv"
+    assert wa.main([entrada, str(salida), "--negociaciones", n, "--ventas", str(v)]) == 0
+    f = next(iter(_filas(salida.read_text()).values()))
+    assert (f["leads"], f["citas"], f["ventas"]) == ("5", "4", "2")
+    assert v.read_text().splitlines()[1:] == ["2026-11-23,VN,Golf,1"]
+    registro = capsys.readouterr().out
+    assert "de sedes excluidas (no cuentan): 3; leads sin cita por tener solo de esas: 1, de ellos 1 con" in registro
+    assert "otras sedes o empresas: 2;" in registro
+
+
+@pytest.mark.parametrize("cambios, cuenta", [
+    ({}, "ventas"), ({"sede": "Cartuja Motor"}, "otra_sede"), ({"equipo": "Covey VO"}, "otra_sede"),
+    ({"marca": "SKODA"}, "otra_marca_VN"), ({"marca": "Škoda", "tipo": "VO"}, "otra_marca_VO"),
+    ({"modelo": "SEAT Ibiza", "tipo": "Km0"}, "otra_marca_VO"), ({"modelo": "Cupra Formentor"}, "otra_marca_VN"),
+    ({"sede": "Avisa SEAT"}, "sede_otra_marca"), ({"equipo": "Škoda VN"}, "sede_otra_marca"),
+    ({"sede": "Volkswagen y Škoda Sevilla"}, "ventas"), ({"sede": "Avisa Audi"}, "ventas"),
+    ({"marca": "Audi", "tipo": "VO"}, "ventas"), ({"modelo": "Seatbelt"}, "ventas")])
+def test_ventas_de_sedes_y_marcas_excluidas(wa, conc, cambios, cuenta):
+    neg = wa.Negociaciones(wa.cargar_config(), conc)
+    neg.anadir({"estado": VENDIDA, "fecha_cierre": "24/11/2026", "tipo": "Nuevo", "modelo": "Golf", "marca": "Volkswagen",
+                "sede": "Sevilla", "equipo": "VN", **cambios})
+    assert {k for k in neg.cuentas if neg.cuentas[k]} == {"leidas", "ventas_leidas", cuenta}
+
+
+def test_exclusiones_en_la_configuracion(tmp_path):
+    import yaml
+    from test_panel import FICTICIO
+    c = cc.cargar()
+    assert len(c.consultas_generales) == 1 and c.sedes_excluidas == ("cartuja motor", "cartujamotor.com")
+    assert c.marcas_excluidas_vn == c.marcas_excluidas_vo == ("seat", "cupra", "skoda")
+    f = tmp_path / "c.yaml"
+    f.write_text(FICTICIO, encoding="utf-8")
+    c = cc.cargar(f)                                   # otro concesionario, sin listas: no excluye nada
+    assert not c.consulta_general("", "") and not c.sede_excluida("Cartuja Motor")
+    assert not c.venta_de_otra_marca("VN", "SEAT", "Ibiza") and not c.sede_de_otra_marca("SEAT")
+    for clave, valor in (("consultas_generales", "Un Nombre"), ("consultas_generales", ["-"]), ("sedes_excluidas", [""]),
+                         ("ventas_marcas_excluidas", ["SEAT"]), ("ventas_marcas_excluidas", {"VN": "SEAT"})):
+        cfg = yaml.safe_load(FICTICIO)
+        cfg["propio"][clave] = valor
+        f.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        with pytest.raises(cc.ErrorConfiguracion, match=clave):
+            cc.cargar(f)
 
 
 # ---- valores reales de la exportación y otras marcas

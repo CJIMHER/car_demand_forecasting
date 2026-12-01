@@ -16,8 +16,8 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
 
 - Lee solo las columnas de `config/walcu_export.yaml` (Origen, Detalle campaña, Tipo de vehículo
   solicitado, Fecha Lead, Id negociación creada, Resultado última actividad, Estado, Motivo fracaso,
-  Código postal, Sede, Equipo y, solo si hay comerciales excluidos, Vendedor); las demás no se leen. Código
-  postal, Sede, Equipo y Vendedor no se escriben nunca. El `.xlsx` se lee
+  Código postal, Sede, Equipo y, solo si hay comerciales excluidos o consultas generales, Vendedor y Llamante); las demás no se leen. Código
+  postal, Sede, Equipo, Vendedor y Llamante no se escriben nunca. El `.xlsx` se lee
   con la biblioteca estándar, sin dependencias nuevas.
 - **Etiquetas de la web**: escribe además `<salida>_web_etiqueta.csv` (leads de la web por semana, tipo y etiqueta UTM)
   para `make walcu-etiqueta-cargar`, con las reglas de `etiquetas_web`. Lee UTM Source, UTM Medium y UTM Campaign, que no
@@ -41,6 +41,12 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   campo va detrás. El registro dice cuántos leads salen de cada paso.
 - **Empresas del grupo con su propio marketing** (`propio.empresas_excluidas` de `config/concesionario.yaml`,
   hoy Covey): los leads cuya sede, equipo u origen contienen ese texto se descartan; se cuentan y se avisa.
+- **Consultas generales** (`propio.consultas_generales`): fuera el lead con la misma persona de la lista en «Llamante» y en
+  «Vendedor», en cualquier orden de nombre y apellidos. «Llamante» solo se lee si hay lista; nunca se escribe.
+- **Sedes excluidas** (`propio.sedes_excluidas`): fuera los leads por sede u origen. Las negociaciones de esas sedes y de
+  `empresas_excluidas` no dan cita ni venta al lead, ni entran en el CSV de ventas.
+- **Marcas fuera del CSV de ventas** (`propio.ventas_marcas_excluidas`, por tipo): por la marca («Marca», si la
+  exportación la trae) o el modelo, y por la sede o el equipo si no nombran también la marca propia.
 - **Otras marcas**: los leads de campañas de otras marcas del grupo se descartan, se cuentan y se avisa.
   Listas en `config/concesionario.yaml`: `propio.prefijos_excluidos` (primera palabra seguida de su etiqueta
   entre corchetes: «AU [VN] …») y `propio.palabras_excluidas` (palabra entera en cualquier posición: «EXT SK

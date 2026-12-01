@@ -14,7 +14,7 @@ Con --negociaciones y --ventas, sin ENTRADA, solo lee la exportación de NEGOCIA
 semana, tipo, modelo, ventas; lo carga  make walcu-ventas-cargar): venta = Estado «Cerrada / Vendido», fecha =
 «Fecha de cierre», tipo de «Tipo negociación» (Nuevo → VN; VO y Km0 → VO), modelo del campo «Modelo» sin la marca
 y con el nombre del catálogo (config/concesionario.yaml, modelos), con las mismas exclusiones (sedes y equipos de
-otras marcas o empresas del grupo, comerciales excluidos). Columnas y valores en config/walcu_export.yaml
+otras marcas o empresas del grupo, sedes_excluidas, ventas_marcas_excluidas, comerciales excluidos). Columnas y valores en config/walcu_export.yaml
 (negociaciones). Antes de escribir, el CSV pasa la validación del servidor (ingesta/walcu_ventas.py).
 
 Lee la exportación tal como la saca el CRM y escribe el CSV que carga  make walcu-cargar  en el servidor,
@@ -26,8 +26,8 @@ en la semana del lead (cohorte), aunque lleguen después.
 
 Solo se leen las columnas de config/walcu_export.yaml (Origen, Detalle campaña, Tipo de vehículo solicitado,
 Fecha Lead, Id negociación creada, Resultado última actividad, Estado, Motivo fracaso; solo para la zona,
-Código postal; solo para el tipo y las empresas excluidas, Sede y Equipo; Vendedor, solo si hay comerciales
-excluidos); las demás (nombre, teléfono, correo…) no se leen. Sede, equipo, código postal y vendedor no se
+Código postal; solo para el tipo y las exclusiones, Sede y Equipo; Vendedor, solo si hay comerciales
+excluidos o consultas generales; Llamante, solo si hay consultas generales); las demás (nombre, teléfono, correo…) no se leen. Sede, equipo, código postal, vendedor y llamante no se
 escriben nunca. En un .xlsx, las celdas de las otras columnas se saltan sin convertirlas.
 
 - Comerciales excluidos: fichero local opcional (por defecto ~/cdf_walcu/comerciales_excluidos.txt), un
@@ -46,6 +46,11 @@ escriben nunca. En un .xlsx, las celdas de las otras columnas se saltan sin conv
   leads cuya sede, equipo u origen contienen uno de esos textos se descartan; se cuentan y se avisa.
 - Otras marcas: los leads de campañas de otras marcas del grupo (propio.prefijos_excluidos y
   propio.palabras_excluidas de config/concesionario.yaml) se descartan; se cuentan y se avisa.
+- Consultas generales (propio.consultas_generales): se descarta el lead con la misma persona de la lista en «Llamante» y
+  en «Vendedor». «Llamante» solo se lee si hay lista y nunca se escribe; si la exportación no la trae, error.
+- Sedes excluidas (propio.sedes_excluidas): se descartan los leads cuya sede u origen contiene uno de esos textos. Las
+  negociaciones de esas sedes y de empresas_excluidas no dan cita ni venta: un lead que solo tiene de esas no es cita, y
+  si tiene alguna, la venta no se toma de su Estado sino de sus otras negociaciones.
 - Zona: por los dos primeros dígitos del código postal, con la zona cercana de config/concesionario.yaml
   (la provincia propia y provincias_cercanas): cercana, fuera o sin zona (sin código postal válido).
 - Número inexistente: el motivo de fracaso contiene alguno de motivos_num_inexistente.
@@ -256,6 +261,8 @@ class Enlace:
     def __init__(self, cfg: dict, conc: cc.Concesionario):
         self.neg = Negociaciones(cfg, conc)
         self.leads: dict[str, tuple[bool, bool]] = {}        # lead → (alguna vendida, alguna de nuestras sedes)
+        self.con_excluida: set[str] = set()                   # leads con alguna negociación de una sede excluida
+        self.sin_columnas: list[str] = []
         self.cuentas: Counter = Counter()
 
     def anadir(self, fila: dict) -> None:
@@ -263,6 +270,10 @@ class Enlace:
         lead = identificador(fila["lead"])
         if not lead:
             self.cuentas["sin_lead"] += 1
+            return
+        if self.neg.sede_excluida(fila):
+            self.cuentas["sede_excluida"] += 1
+            self.con_excluida.add(lead)
             return
         if lead in self.leads:
             self.cuentas["repetidas"] += 1
@@ -355,7 +366,13 @@ class Agregador:
         """Cita: el lead tiene negociación (una o varias), por su campo o por la exportación de negociaciones; con
         cita_excluye_telefono, salvo por su última actividad. Venta: cita con la negociación cerrada como vendida."""
         campo = bool(str(lead["negociacion"] or "").strip())
-        enlazada = self.enlace.leads.get(identificador(lead.get("id"))) if self.enlace else None
+        i = identificador(lead.get("id")) if self.enlace else ""
+        enlazada = self.enlace.leads.get(i) if self.enlace else None
+        con_excluida = bool(self.enlace) and i in self.enlace.con_excluida
+        if con_excluida and not enlazada:            # solo tiene negociaciones de sedes excluidas
+            self.cuentas["solo_sede_excluida"] += 1
+            self.cuentas["solo_sede_excluida_campo"] += campo
+            return False, False
         if not (campo or enlazada):
             self.cuentas["telefono_sin_negociacion"] += plegar(lead["resultado_actividad"]) in self.por_telefono
             return False, False
@@ -368,7 +385,9 @@ class Agregador:
             self.cuentas["cita_de_otra_sede"] += not enlazada[1]
         else:
             self.cuentas["cita_por_campo"] += 1
-        return True, any(v in plegar(lead["estado"]) for v in self.ventas) or bool(enlazada and enlazada[0])
+        # Con alguna negociación de una sede excluida, el Estado del lead puede ser el de esa: mandan las demás
+        por_estado = not con_excluida and any(v in plegar(lead["estado"]) for v in self.ventas)
+        return True, por_estado or bool(enlazada and enlazada[0])
 
     def anadir(self, lead: dict) -> None:
         if self.enlace and (i := identificador(lead.get("id"))):
@@ -379,8 +398,14 @@ class Agregador:
         if self.excluidos and plegar(lead.get("comercial")) in self.excluidos:
             self.cuentas["excluidos"] += 1
             return
+        if self.conc.consulta_general(lead.get("llamante"), lead.get("comercial")):
+            self.cuentas["consultas_generales"] += 1
+            return
         if any(self.conc.otra_empresa(lead.get(c)) for c in ("sede", "equipo", "origen")):
             self.cuentas["otra_empresa"] += 1
+            return
+        if any(self.conc.sede_excluida(lead.get(c)) for c in ("sede", "origen")):
+            self.cuentas["sede_excluida"] += 1
             return
         if self.conc.otra_marca(lead["campana"]):
             self.cuentas["otra_marca"] += 1
@@ -450,10 +475,16 @@ class Agregador:
         if e is None:
             return texto + ("Sin la exportación de negociaciones: solo se ha mirado «Id negociación creada».")
         n = len(e.leads)
+        if e.sin_columnas:
+            texto += (f"¡Aviso! La exportación de negociaciones no trae {' ni '.join(e.sin_columnas)}: no se excluye por "
+                      "ahí. ")
         return texto + (
             f"Negociación por el lead y por la exportación de negociaciones: {c['cita_por_los_dos']}; solo por la "
             f"exportación: {c['cita_por_negociaciones']}; solo por el lead: {c['cita_por_campo']}; con todas sus "
-            f"negociaciones en sedes o equipos excluidos (cuentan; manda el lead): {c['cita_de_otra_sede']}. "
+            f"negociaciones en otras sedes o equipos de negociaciones.sedes_excluidas (cuentan; manda el lead): "
+            f"{c['cita_de_otra_sede']}. Negociaciones de sedes excluidas (no cuentan): {e.cuentas['sede_excluida']}; leads "
+            f"sin cita por tener solo de esas: {c['solo_sede_excluida']}, de ellos {c['solo_sede_excluida_campo']} con "
+            f"«Id negociación creada». "
             f"Negociaciones leídas: {e.cuentas['leidas']}; sin lead de origen: {e.cuentas['sin_lead']}; segundas y "
             f"siguientes del mismo lead: {e.cuentas['repetidas']}. Leads con negociación: {n}, de ellos en la exportación "
             f"de leads: {len(self.ids_vistos & set(e.leads))}. Leads con el identificador repetido: {c['ids_repetidos']}.")
@@ -466,7 +497,9 @@ class Agregador:
         c = self.cuentas
         return "\n".join([
             f"Leads leídos: {c['leidos']}; de comerciales excluidos (no cuentan): {c['excluidos']}; "
+            f"consultas generales, con la misma persona en llamante y vendedor (no cuentan): {c['consultas_generales']}; "
             f"de empresas del grupo con su propio marketing (no cuentan): {c['otra_empresa']}; "
+            f"de sedes excluidas, por sede u origen (no cuentan): {c['sede_excluida']}; "
             f"de campañas de otras marcas (no cuentan): {c['otra_marca']}; "
             f"sin fecha válida (no cuentan): {c['sin_fecha']}; "
             f"con negociación que no cuenta como cita por su última actividad: "
@@ -524,7 +557,11 @@ class Negociaciones:
     def otra_sede(self, neg: dict) -> bool:
         sede, equipo = plegar(neg.get("sede")), plegar(neg.get("equipo"))
         return (any(x in sede for x in self.sedes) or any(x in equipo for x in self.equipos)
-                or self.conc.otra_empresa(neg.get("sede")) or self.conc.otra_empresa(neg.get("equipo")))
+                or self.sede_excluida(neg))
+
+    def sede_excluida(self, neg: dict) -> bool:
+        """De empresas_excluidas o sedes_excluidas de config/concesionario.yaml: tampoco da cita ni venta al lead."""
+        return any(self.conc.otra_empresa(neg.get(c)) or self.conc.sede_excluida(neg.get(c)) for c in ("sede", "equipo"))
 
     def anadir(self, neg: dict) -> None:
         self.cuentas["leidas"] += 1
@@ -537,7 +574,13 @@ class Negociaciones:
         if self.otra_sede(neg):
             self.cuentas["otra_sede"] += 1
             return
+        if any(self.conc.sede_de_otra_marca(neg.get(c)) for c in ("sede", "equipo")):
+            self.cuentas["sede_otra_marca"] += 1
+            return
         tipo = self.tipos.get(plegar(neg.get("tipo")))
+        if tipo and self.conc.venta_de_otra_marca(tipo, neg.get("marca"), neg.get("modelo")):
+            self.cuentas[f"otra_marca_{tipo}"] += 1
+            return
         self.tipos_vistos[plegar(neg.get("tipo")) or "(vacío)"] += 1
         if tipo is None:
             self.cuentas["tipo_desconocido"] += 1
@@ -561,7 +604,8 @@ class Negociaciones:
         c = self.cuentas
         tipos = ", ".join(f"«{t}» {n}" for t, n in self.tipos_vistos.most_common() if not walcu.personal(t))
         return (f"Negociaciones leídas: {c['leidas']}; ventas: {c['ventas_leidas']}; comerciales excluidos: "
-                f"{c['excluidas']}; otras sedes o empresas: {c['otra_sede']}; tipo desconocido: "
+                f"{c['excluidas']}; otras sedes o empresas: {c['otra_sede']}; sede o equipo de otra marca: "
+                f"{c['sede_otra_marca']}; coche de otra marca: VN {c['otra_marca_VN']}, VO {c['otra_marca_VO']}; tipo desconocido: "
                 f"{c['tipo_desconocido']}; sin fecha de cierre: {c['sin_fecha']}; ventas que cuentan: {c['ventas']}."
                 f"\nTipo negociación de las ventas: {tipos or '—'}")
 
@@ -594,15 +638,19 @@ def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | Non
         enlace = Enlace(cfg, conc)
         cols = {"lead": n["columna_lead"], **{k: n["columnas"][k] for k in ("estado", "sede", "equipo")}}
         for fila in leer(negociaciones, cols, frozenset(n.get("opcionales") or [])):
+            if not enlace.cuentas["leidas"]:
+                enlace.sin_columnas = [f"«{cols[k]}»" for k in ("sede", "equipo") if k not in fila]
             enlace.anadir(fila)
     else:
         columnas.pop("id", None)                 # sin negociaciones que enlazar, el identificador no se lee
     ag = Agregador(cfg, conc, excluidos, enlace)
-    if not excluidos:
-        columnas.pop("comercial", None)          # sin excluidos, la columna del comercial no se lee
+    if not conc.consultas_generales:
+        columnas.pop("llamante", None)           # sin consultas generales, quién llama no se lee
+        if not excluidos:
+            columnas.pop("comercial", None)      # sin excluidos, la columna del comercial no se lee
     for lead in leer(entrada, columnas, frozenset(cfg.get("opcionales") or [])):
         ag.anadir(lead)
-    if enlace and not (ag.ids_vistos & set(enlace.leads)):
+    if enlace and not (ag.ids_vistos & (set(enlace.leads) | enlace.con_excluida)):
         raise ErrorExportacion("ninguna negociación casa con un lead: revisa columnas.id y negociaciones.columna_lead de "
                                "config/walcu_export.yaml")
     return ag

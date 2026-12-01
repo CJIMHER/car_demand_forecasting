@@ -1,5 +1,18 @@
 # Cambios
 
+## 2026-12-01 · Exclusiones de la agregación de Walcu (rama hito-1b-exclusiones-walcu)
+
+- **`propio.consultas_generales`** (`config/concesionario.yaml`): fuera el lead con la misma persona de la lista en «Llamante»
+  y en «Vendedor», en cualquier orden. Si la exportación no trae esas columnas, no se escribe nada.
+- **`propio.sedes_excluidas`**: fuera los leads por sede u origen. Las negociaciones de esas sedes y de
+  `empresas_excluidas` no dan cita ni venta.
+- **`propio.ventas_marcas_excluidas`**: marcas, por tipo, fuera de las ventas por fecha de cierre.
+- El registro cuenta lo que quita cada exclusión. Hay que regenerar y recargar los CSV (`infra/deploy.md`, 7.22).
+- Decisiones: un lead que solo tiene negociaciones de sedes excluidas no es cita aunque lleve «Id negociación creada», y
+  si tiene alguna de ellas su Estado no decide la venta; una negociación de una sede de otra marca sí da cita;
+  se excluyen también las ventas de VO de esas marcas (se quita vaciando la lista VO); una sede que nombra también la
+  marca propia no se excluye. La API de Walcu no cambia.
+
 ## 2026-12-01 · Citas: cuenta el presupuesto por teléfono (rama hito-1b-citas-telefono)
 
 - **`cita_excluye_presupuesto_telefono`** (`config/concesionario.yaml`, aquí false; sin la clave, true): cita = lead con

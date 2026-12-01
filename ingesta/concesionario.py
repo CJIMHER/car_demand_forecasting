@@ -84,6 +84,12 @@ class Concesionario:
     gads_meta_a_meta: bool = False
     # Cita: True, la negociación con presupuesto por teléfono como última actividad no cuenta; False, sí
     cita_excluye_telefono: bool = True
+    # Exclusiones de scripts/walcu_agregar.py: personas (sus palabras ordenadas), textos de sede u origen, y marcas por
+    # tipo que no entran en las ventas por fecha de cierre
+    consultas_generales: tuple[tuple[str, ...], ...] = ()
+    sedes_excluidas: tuple[str, ...] = ()
+    marcas_excluidas_vn: tuple[str, ...] = ()
+    marcas_excluidas_vo: tuple[str, ...] = ()
 
     def pausa(self, fuente: str) -> Pausa | None:
         return next((p for p in self.pausas if p.fuente == fuente), None)
@@ -92,6 +98,25 @@ class Concesionario:
         """El texto (sede, equipo, origen o nombre de campaña) contiene una de empresas_excluidas."""
         t = _plegar(texto)
         return bool(t) and any(e in t for e in self.empresas_excluidas)
+
+    def consulta_general(self, llamante: str | None, vendedor: str | None) -> bool:
+        """La misma persona de consultas_generales está en los dos campos."""
+        p = persona(llamante)
+        return p in self.consultas_generales and p == persona(vendedor)
+
+    def sede_excluida(self, texto: str | None) -> bool:
+        t = _plegar(texto)
+        return any(s in t for s in self.sedes_excluidas)
+
+    def venta_de_otra_marca(self, tipo: str, marca: str | None, modelo: str | None) -> bool:
+        marcas = {"VN": self.marcas_excluidas_vn, "VO": self.marcas_excluidas_vo}.get(tipo, ())
+        return any(p in marcas for t in (marca, modelo) for p in _PALABRA.findall(_plegar(t)))
+
+    def sede_de_otra_marca(self, texto: str | None) -> bool:
+        """La sede o el equipo nombra una marca excluida y no la propia."""
+        t = set(_PALABRA.findall(_plegar(texto)))
+        return bool(t & {*self.marcas_excluidas_vn, *self.marcas_excluidas_vo}) and \
+            not set(_PALABRA.findall(_plegar(self.marca))) <= t
 
     def otra_marca(self, campana: str | None) -> bool:
         """La campaña es de otra marca del grupo (prefijos_excluidos o palabras_excluidas)."""
@@ -159,6 +184,7 @@ def cargar(fichero: Path | None = None) -> Concesionario:
         pausas=tuple(_pausas(cfg).values()),
         **_google_ads(cfg),
         cita_excluye_telefono=_cita(cfg),
+        **_exclusiones_walcu(propio),
     )
 
 
@@ -198,6 +224,30 @@ def _cita(cfg: dict) -> bool:
     if not isinstance(valor, bool):
         raise ErrorConfiguracion("config/concesionario.yaml: cita_excluye_presupuesto_telefono es true o false")
     return valor
+
+
+def persona(nombre: str | None) -> tuple[str, ...]:
+    """Palabras del nombre sin mayúsculas ni tildes y ordenadas: igual en cualquier orden de nombre y apellidos."""
+    return tuple(sorted(_PALABRA.findall(_plegar(nombre))))
+
+
+def _exclusiones_walcu(propio: dict) -> dict:
+    def textos(valor, clave: str) -> list[str]:
+        valor = [] if valor is None else valor
+        if not isinstance(valor, list) or not all(isinstance(v, str) and _PALABRA.search(_plegar(v)) for v in valor):
+            raise ErrorConfiguracion(f"config/concesionario.yaml: {clave} es una lista de textos")
+        return valor
+
+    marcas = propio.get("ventas_marcas_excluidas") or {}
+    if not isinstance(marcas, dict) or set(marcas) - {"VN", "VO"}:
+        raise ErrorConfiguracion("config/concesionario.yaml: ventas_marcas_excluidas lleva listas en VN y VO")
+    for t in marcas:
+        textos(marcas[t], f"ventas_marcas_excluidas.{t}")
+    return {"consultas_generales": tuple(dict.fromkeys(
+                persona(n) for n in textos(propio.get("consultas_generales"), "consultas_generales"))),
+            "sedes_excluidas": tuple(dict.fromkeys(
+                _plegar(s) for s in textos(propio.get("sedes_excluidas"), "sedes_excluidas"))),
+            "marcas_excluidas_vn": _marcas(marcas, "VN"), "marcas_excluidas_vo": _marcas(marcas, "VO")}
 
 
 def _google_ads(cfg: dict) -> dict:
