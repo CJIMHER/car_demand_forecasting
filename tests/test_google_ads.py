@@ -407,6 +407,8 @@ def test_otro_concesionario_sin_rastro_del_propio_en_google_ads(pg, panel_url, p
     ("google", "cpc", "Cross-network", "google_ads"), ("Google", "CPC", "Unassigned", "google_ads"),
     ("tiktok", "paid", "Paid Social", "meta"), ("l.facebook.com", "cpc", "Unassigned", "meta"),
     ("facebook", "cpc", "Paid Search", "meta"), ("ig", "x", "Cross-network", "meta"), ("Meta", "ppc", "Paid Search", "meta"),
+    ("META", "META T-ROC", "Organic Social", "meta"), ("meta", "META_VW_AHORRO", "Organic Social", "meta"),
+    ("Meta", "", "Unassigned", "meta"), ("META", "cpc", "Cross-network", "meta"), ("metabuscador", "x", "Referral", "otros"),
     ("facebook.com", "referral", "Organic Social", "otros"),
     ("instagram", "social", "Organic Social", "otros"), ("google", "organic", "Organic Search", "organico_google"),
     ("bing", "organic", "Organic Search", "otros"), ("(direct)", "(none)", "Direct", "directo"),

@@ -17,7 +17,7 @@ consulta la GA4 Data API y enseña en pantalla:
 
   7. Google Ads y canales del dominio de la marca: las 30 combinaciones de fuente y medio y los grupos de canal (los de
      GA4 y los de grupos_ga4), con sus sesiones y eventos de lead; las campañas del grupo google_ads; y si
-     advertiserAdCost devuelve datos (cuenta de Google Ads vinculada). Si GA4 no admite una consulta, se dice y se
+     advertiserAdCost, por campaña, devuelve coste (cuenta de Google Ads vinculada). Si GA4 no admite una consulta, se dice y se
      sigue con el resto.
 
 Solo agregados: ninguna dimensión de usuario ni identificador; de las páginas, solo la ruta (sin
@@ -326,12 +326,14 @@ def seccion_google_ads(cli: Cliente, desde: date, hasta: date, tipos: gp.Paginas
             tabla("Campañas del grupo google_ads", *de)
         else:
             escribir("  Campañas del grupo google_ads: ninguna.")
-    coste = intentar("coste de Google Ads", [], ["advertiserAdCost"], None)
-    if coste is not None:
+    coste = intentar("coste de Google Ads", ["sessionCampaignName"], ["advertiserAdCost"], None)     # la API la exige
+    if coste is None:
+        escribir("  advertiserAdCost: sin respuesta; no se sabe si la cuenta de Google Ads está vinculada.")
+    else:
         total = sum(_num(m[0]) for _, m in coste)
         escribir(f"  advertiserAdCost: {_n(round(total, 2))} de la propiedad (sin filtro de dominio). "
                  + ("Devuelve datos: indica que hay una cuenta de Google Ads vinculada (o un coste importado)." if total
-                    else "Sin datos: no parece que la cuenta de Google Ads esté vinculada."))
+                    else "No devuelve coste: no parece que la cuenta de Google Ads esté vinculada."))
 
 
 def explorar(entorno: Mapping[str, str], hoy: date, escribir: Callable[[str], None] = print, todas: bool = False,

@@ -1,5 +1,15 @@
 # Cambios
 
+## 2026-12-01 · GA4: fuente «META», coste por campaña y pruebas en la imagen (rama hito-1b-google-ads-2)
+
+- **`grupos_ga4`**: la fuente «META» (sin distinguir mayúsculas, con cualquier medio) es meta; GA4 la da por Organic Social
+  y caía en «otros». Hay que relanzar `make ga4-series DESDE=2023-06-05` para recalcular las semanas ya cargadas.
+- **`make ga4-explorar`, sección 7**: `advertiserAdCost` se pide con `sessionCampaignName` (sin ella, HTTP 400) y dice si
+  devuelve coste; si la consulta falla, que no se sabe si la cuenta está vinculada.
+- **Pruebas**: las dos que leen ficheros que no están en la imagen se saltan, con motivo, si faltan.
+- Decisiones: solo casa la fuente exacta «META» (no «metabuscador» ni «meta.com»); el coste es la suma de todas las
+  campañas de la propiedad.
+
 ## 2026-12-01 · Google Ads en Marketing y GA4 por canal (rama hito-1b-google-ads)
 
 - **Facturas de Google Ads** (`make gads-cargar`, migración 0027): por mes de factura, sin repartir por semanas; cada

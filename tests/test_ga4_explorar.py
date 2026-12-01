@@ -59,7 +59,9 @@ EVENTOS_DOMINIO = [("Configurar", VW, 1200), ("Configurar", "audi.avisa.es", 300
 # (fuente, medio, canal de GA4, campaña, sesiones, eventos de lead) del dominio de la marca
 CANALES = [("google", "organic", "Organic Search", "(organic)", 9000, 30), ("google", "cpc", "Paid Search", "VN Marca", 4000, 50),
            ("google", "cpc", "Cross-network", "PMax VO", 1500, 12), ("(direct)", "(none)", "Direct", "(direct)", 5000, 20),
-           ("facebook", "paid", "Paid Social", "VW [VN] Golf", 2500, 4)] + [
+           ("facebook", "paid", "Paid Social", "VW [VN] Golf", 2500, 4),
+           ("META", "META T-ROC", "Organic Social", "(not set)", 700, 60),
+           ("instagram", "social", "Organic Social", "(not set)", 300, 1)] + [
            (f"foro{i}.example", "referral", "Referral", "(referral)", 40 - i, 0) for i in range(35)]
 METRICAS_META = ["sessions", "engagedSessions", "engagementRate", "userEngagementDuration", "averageSessionDuration",
                  "screenPageViews", "screenPageViewsPerSession", "eventCount", "keyEvents", "activeUsers",
@@ -72,7 +74,7 @@ TOTALES = {"sessions": 60000, "engagedSessions": 36000, "engagementRate": 0.6, "
 class Api:
     """Sustituye a conectores._urlopen: responde según la URL y el cuerpo, y guarda las peticiones."""
 
-    coste = 0
+    coste = ()                                                     # (campaña, coste): sin vincular, ninguna fila
 
     def __init__(self, vacia=False, paginar_eventos=False):
         self.peticiones, self.vacia, self.paginar_eventos = [], vacia, paginar_eventos
@@ -119,7 +121,9 @@ class Api:
             return self._r(self._canales(c, dims, mets))
         if mets == ["advertiserAdCost"]:
             assert "dimensionFilter" not in c
-            return self._r({"rows": [_fila([], [self.coste])], "rowCount": 1})
+            assert dims == ["sessionCampaignName"]                     # sin ella, la API real responde HTTP 400
+            filas = [_fila([c], [n]) for c, n in self.coste]
+            return self._r({"rows": filas, "rowCount": len(filas)})
         if dims == []:
             assert len(mets) <= gx.MAX_METRICAS and set(mets) <= set(METRICAS_META)
             return self._r({"rows": [_fila([], [TOTALES[m] for m in mets])], "rowCount": 1})
@@ -253,7 +257,6 @@ def test_metricas_y_dimensiones_de_interaccion(monkeypatch, entorno, sin_bd):
     assert "Métricas en total: 11 (Session 11)" in bloque
     # 11 métricas: dos peticiones (máximo 10 por petición) y solo de las que hay
     lotes = [[m["name"] for m in c["metrics"]] for c in api.informes() if not c["dimensions"]]
-    lotes.remove(["advertiserAdCost"])                                      # la de la sección 7
     assert [len(x) for x in lotes] == [10, 1] and "newUsers" not in sum(lotes, [])
 
 
@@ -348,17 +351,17 @@ def test_google_ads_y_canales_del_dominio(monkeypatch, entorno, sin_bd):
     assert _linea(bloque, "Cross-network").split()[-2:] == ["1.500", "12"]
     propios = bloque.split("Grupos de config/ga4_intencion.yaml")[1]
     for grupo, sesiones, ev in (("google_ads", "5.500", "62"), ("organico_google", "9.000", "30"),
-                                ("directo", "5.000", "20"), ("meta", "2.500", "4")):
+                                ("directo", "5.000", "20"), ("meta", "3.200", "64")):
         assert _linea(propios, grupo).split()[-2:] == [sesiones, ev]
     campanas = propios.split("Campañas del grupo google_ads")[1]
     assert _linea(campanas, "VN Marca").split()[-2:] == ["4.000", "50"] and "PMax VO" in campanas
     assert "VW [VN] Golf" not in campanas
-    assert "no parece que la cuenta de Google Ads esté vinculada" in bloque
+    assert "advertiserAdCost: 0" in bloque and "No devuelve coste: no parece que la cuenta de Google Ads esté vinculada" in bloque
 
 
 def test_coste_de_google_ads_indica_la_cuenta_vinculada(monkeypatch, entorno, sin_bd):
     api = Api()
-    api.coste = 1234.5
+    api.coste = (("VN Marca", 1000), ("PMax VO", 234.5), ("(not set)", 0))
     _, texto = _explorar(monkeypatch, entorno, api)
     assert "advertiserAdCost: 1.234,50" in texto and "cuenta de Google Ads vinculada" in texto
 
@@ -379,4 +382,4 @@ def test_si_ga4_no_admite_una_combinacion_lo_dice_y_sigue(monkeypatch, entorno, 
     assert gx.explorar(entorno, HOY, lineas.append, dormir=lambda s: None, firmar=lambda c, t: "jwt") == 0
     texto = "\n".join(lineas)
     assert texto.count("GA4 no ha respondido a «campañas de Google Ads") == 2 and "400" in texto
-    assert "Grupos de canal de GA4" in texto and "advertiserAdCost: 0" in texto and TOKEN not in texto
+    assert "Grupos de canal de GA4" in texto and "advertiserAdCost: sin respuesta" in texto and TOKEN not in texto

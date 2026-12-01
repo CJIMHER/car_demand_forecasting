@@ -47,7 +47,7 @@ sintéticos; sus resultados reales salen al lanzarlo en el servidor.
   GA4. El CSV histórico de etiquetas viene agregado con la regla que tuviera quien lo generó: no dice la fuente ni el
   medio. `make walcu-agregar` escribe cuántos leads tienen fuente de Meta y medio cpc o ppc.
 - **Meta en GA4**: con fuente de Meta, también si GA4 la agrupa en Paid Search o Cross-network. Una visita de Facebook
-  sin medio de pago sigue en `otros`.
+  sin medio de pago sigue en `otros`. La fuente «META», con cualquier medio, es `meta` (pago etiquetado a mano).
 - **Identificador de campaña**: también el número como lo guarda Excel («….0», «1.2E+17»). Un número con texto al lado
   sigue como «(campaña omitida)».
 - **Sin columnas UTM** en la exportación no se escribe el CSV de etiquetas (todo saldría «sin etiqueta»).
@@ -61,7 +61,7 @@ sintéticos; sus resultados reales salen al lanzarlo en el servidor.
   de menos de 30 sesiones por trimestre, juntas. Fijado en `config/google_ads.yaml` antes de ver los datos.
 - **Punto 5**: además de las señales del 26-11, prueba las de los grupos nuevos. El informe dice cuántas se prueban.
 - **Parcial «sin Meta ni Google Ads»**: quita el gasto de Meta y las sesiones de `google_ads` a la vez.
-- **`advertiserAdCost`** se pide sin filtro de dominio (toda la propiedad): puede ser coste importado, y se dice.
+- **`advertiserAdCost`** se pide por campaña (la API lo exige) y sin filtro de dominio (toda la propiedad): puede ser coste importado, y se dice.
 - **Exportación**: la columna `serie` lleva el tipo (`sesiones_VN`), porque las columnas son cerradas; los ceros no se
   escriben. Un nombre de campaña con aspecto de dato personal se guarda como «(campaña omitida)».
 - **Datos de ejemplo**: las dos tablas nuevas los tienen, como pide el contrato; sin el modo ejemplo no se ven.

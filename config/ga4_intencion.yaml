@@ -31,6 +31,8 @@ grupos_ga4:
   # google_ads, aunque llegue como cpc o GA4 la agrupe en Paid Search o Cross-network
   meta:
     - canal_ga4: [Paid Social]
+    # Fuente «META», con cualquier medio: pago de Meta etiquetado a mano («META / META T-ROC»), que GA4 da por Organic Social
+    - fuente: [meta]
     - {fuente_palabra: [meta, facebook, fb, instagram, ig],
        medio: [cpc, ppc, cpm, paid, paidsocial, paid_social, paid-social, paid social]}
     - {fuente_palabra: [meta, facebook, fb, instagram, ig], canal_ga4: [Paid Search, Cross-network]}

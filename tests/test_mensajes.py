@@ -11,6 +11,7 @@ reales.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -23,6 +24,7 @@ from test_criterios_meta import HOY as HOY_C
 from test_criterios_meta import META, _golf_lanzable, _referencia, campana, conc, reglas, segmento  # noqa: F401
 from test_panel import HOY, _con_datos, dentro
 
+INVENTARIO = Path(__file__).resolve().parent.parent / "docs/hitos/hito_1b_mensajes_resumen.md"
 PROHIBIDO = re.compile(r"regla|umbral|cohorte|percentil|mínimo|n = |\d|%|=", re.I)
 
 # Una regla tal como la guardan los criterios (panel_campana_decision.reglas): con sus cifras y el texto técnico
@@ -227,13 +229,12 @@ def test_ventas_sin_datos_de_ejemplo_sin_el_modo_ejemplo(pg, datos, panel_url, p
     assert BANDA in con and "de venderse en 90 días" in con
 
 
+@pytest.mark.skipif(not INVENTARIO.is_file(),
+                    reason="sin docs/hitos/hito_1b_mensajes_resumen.md (lo excluye .dockerignore): se prueba en el Mac")
 def test_ventas_inventario_de_bloques():
     """El inventario del resumen (docs/hitos/hito_1b_mensajes_resumen.md) cubre todos los bloques de Ventas."""
-    from pathlib import Path
-
     from panel import contrato
-    texto = (Path(__file__).resolve().parent.parent / "docs" / "hitos" / "hito_1b_mensajes_resumen.md").read_text(
-        encoding="utf-8")
+    texto = INVENTARIO.read_text(encoding="utf-8")
     for bloque in contrato.BLOQUES["ventas"]:
         assert f"`{bloque}`" in texto, bloque
 

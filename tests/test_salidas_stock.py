@@ -27,6 +27,7 @@ from test_panel import HOY, dentro
 REGLAS = sl.Reglas(dias_ausente=3, dias_reaparicion=14, republicacion_dias=7, republicacion_km=1000)
 D0 = date(2026, 10, 1)
 UN_DIA = timedelta(days=1)
+MUESTRA_VO = RAIZ / "scrapers/vo/examples/sample1.json.gz"
 
 
 def _d(n: int) -> date:
@@ -326,7 +327,7 @@ def _vo_real(vid: str, dealer: str, km: int) -> dict:
     import json
     from sinteticos import VO
     if not hasattr(_vo_real, "base"):
-        _vo_real.base = VO.normalize(json.load(gzip.open(RAIZ / "scrapers/vo/examples/sample1.json.gz"))["cars"][0])
+        _vo_real.base = VO.normalize(json.load(gzip.open(MUESTRA_VO))["cars"][0])
     r = copy.deepcopy(_vo_real.base)
     r["vehicle_id"] = vid
     r["business"]["dealer_id"] = dealer
@@ -334,6 +335,8 @@ def _vo_real(vid: str, dealer: str, km: int) -> dict:
     return r
 
 
+@pytest.mark.skipif(not MUESTRA_VO.is_file(),
+                    reason="sin scrapers/vo/examples/sample1.json.gz (lo excluye .dockerignore): se prueba en el Mac")
 def test_salida_vo_con_el_formato_real_y_diagnostico_por_regla(pg, datos, capsys):
     conc = cargar_concesionario()
     propio = conc.dealer_ids[0]
