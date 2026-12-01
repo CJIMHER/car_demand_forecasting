@@ -10,7 +10,10 @@ no se deduce ninguna venta ni se excluye ninguna sede, y todo sigue como ahora:
    - Exclusiones: location excluida (o fuera de las incluidas), comerciales excluidos (WALCU_COMERCIALES_EXCLUIDOS:
      ids de usuario de Walcu, que solo se usan en memoria para calcular su seudónimo), empresas del grupo con su
      propio marketing (en el origen o en la campaña) y campañas de otras marcas o de posventa (por el nombre).
-   - Cita = el lead tiene una cita a la que el cliente asistió (showed_up). Venta = el lead está en un estado de
+   - Cita: con cita_excluye_presupuesto_telefono: false (config/concesionario.yaml), el lead está o ha estado en un
+     estado de negociación (estados_lead.negociacion) o de venta; una visita sin negociación no lo es, y sin esos
+     estados mapeados no se generan las semanas ni el agregado por código postal. Con true, el lead tiene una visita a
+     la que el cliente asistió (showed_up), y «ventas_con_cita» son las posteriores a esa visita. Venta = el lead está en un estado de
      venta (o de sus hitos); si vuelve a otro estado, deja de serlo. Las dos, en la semana del lead (cohorte).
    - Dos cifras de ventas: ventas (todas: coste por venta y Dirección) y ventas_con_cita (el lead tuvo una cita
      a la que el cliente asistió, que empezó antes de la venta: la tasa de cita a venta, comparable con el CSV,
@@ -68,6 +71,7 @@ class Mapeo:
     firmado: frozenset[str]
     matriculado: frozenset[str]
     entregado: frozenset[str]
+    negociacion: frozenset[str]
     descartado: frozenset[str]
     finales_lead: frozenset[str]
     num_inexistente: frozenset[str]
@@ -120,7 +124,7 @@ class Mapeo:
 
     def clase_estado_lead(self, estado) -> str | None:
         p = plegar(estado)
-        for nombre in ("firmado", "matriculado", "entregado", "venta", "descartado", "num_inexistente"):
+        for nombre in ("firmado", "matriculado", "entregado", "venta", "negociacion", "descartado", "num_inexistente"):
             if p in getattr(self, nombre):
                 return nombre
         return None
@@ -143,7 +147,7 @@ def mapeo(cfg) -> Mapeo:
         _conjunto(ev.get("vendido")), _conjunto(ev.get("reservado")), _conjunto(ev.get("baja")),
         _conjunto(ev.get("publicado")), _conjunto(ev.get("finales")),
         _conjunto(el.get("venta")), _conjunto(hitos.get("firmado")), _conjunto(hitos.get("matriculado")),
-        _conjunto(hitos.get("entregado")), _conjunto(el.get("descartado")), _conjunto(el.get("finales")),
+        _conjunto(hitos.get("entregado")), _conjunto(el.get("negociacion")), _conjunto(el.get("descartado")), _conjunto(el.get("finales")),
         _conjunto(el.get("num_inexistente")),
         _conjunto(loc.get("incluidas")), _conjunto(loc.get("excluidas")), _conjunto(loc.get("vo")), tipos,
         bool((m.get("semanal") or {}).get("generar", True)))
@@ -252,7 +256,9 @@ def fecha_venta(historia: list[tuple[str, datetime]], estado: str | None, estado
     return _dia(momento_venta(historia, estado, estado_at, m))
 
 
-def leer_leads(pg: psycopg.Connection, m: Mapeo) -> list[Lead]:
+def leer_leads(pg: psycopg.Connection, m: Mapeo, por_negociacion: bool = False) -> list[Lead]:
+    """Con `por_negociacion`, cita = el lead tiene o ha tenido un estado de negociación o de venta (toda venta tiene
+    cita); sin él, la visita asistida."""
     historia: dict[str, list] = defaultdict(list)
     for lid, e, f in pg.execute("SELECT lead_id, estado, fecha FROM walcu_api_lead_estado ORDER BY lead_id, fecha"):
         historia[lid].append((e, f))
@@ -268,9 +274,13 @@ def leer_leads(pg: psycopg.Connection, m: Mapeo) -> list[Lead]:
                ORDER BY l.id_walcu"""):
         cita, primera = citas.get(lid, (False, None))
         venta_at = momento_venta(historia[lid], estado, estado_at, m)
+        con_cita = venta_at is not None and primera is not None and primera <= venta_at
+        if por_negociacion:
+            estados = {plegar(e) for e, _ in historia[lid]} | {plegar(estado)}
+            cita, con_cita = bool(estados & (m.negociacion | m.estados_venta)), venta_at is not None
         leads.append(Lead(lid, _dia(alta), source, campana, loc, estado, comercial, tipo_l or tipo_v,
                           modelo_l or modelo_v, cita, _dia(venta_at), plegar(estado) in m.num_inexistente, zona,
-                          venta_at is not None and primera is not None and primera <= venta_at))
+                          con_cita))
     return leads
 
 
@@ -563,7 +573,9 @@ def actualizar(pg: psycopg.Connection, cfg, hoy: date, entorno: Mapping[str, str
     from scripts.walcu_agregar import cargar_config
     conc = conc or cc.cargar()
     ag = Agregador(cfg_export or cargar_config(), conc, m, comerciales_excluidos(entorno))
-    leads = leer_leads(pg, m)
+    por_negociacion = not conc.cita_excluye_telefono
+    sin_regla = por_negociacion and not m.negociacion       # no se sabe qué leads tienen negociación
+    leads = leer_leads(pg, m, por_negociacion)
     from ingesta.walcu_api import cobertura
     desde = primer_lunes(cobertura(pg))
     for lead in leads:
@@ -574,7 +586,10 @@ def actualizar(pg: psycopg.Connection, cfg, hoy: date, entorno: Mapping[str, str
     resumen["acuerdo_tipo_pct"] = acuerdo_pct(ag)
     momento = momento or datetime.now(timezone.utc)
     with pg.transaction():
-        if m.generar and ag.filas:
+        if sin_regla:
+            resumen["semanal"] = {"escrito": False, "motivo": "estados_lead.negociacion sin mapear: no se sabe qué leads "
+                                                              "tienen cita; Walcu por semanas sigue con el CSV"}
+        elif m.generar and ag.filas:
             try:
                 resumen["semanal"] = escribir_semanal(pg, ag.csv(), momento,
                                                       {k: a["ventas_con_cita"] for k, a in ag.filas.items()})
@@ -588,7 +603,7 @@ def actualizar(pg: psycopg.Connection, cfg, hoy: date, entorno: Mapping[str, str
         resumen["ventas"] = sum(n for n, _ in ventas.values())
         resumen["ventas_con_cita"] = sum(c for _, c in ventas.values())
         resumen["ventas_semana"] = ventas_semana(pg, leads, ag, desde, hoy)
-        if postales:
+        if postales and not sin_regla:
             resumen["codigo_postal"] = actualizar_cp(pg, leads, ag, desde, postales,
                                                      run_id or f"walcu-api-cp-{momento:%Y%m%dT%H%M%S%f}")
         if m.stock_definido:

@@ -56,6 +56,14 @@ fuentes_en_pausa:
   vn_otros: {desde: 2026-11-25, motivo: "revisión jurídica"}
   colores: {desde: 2026-11-25, motivo: "revisión jurídica"}
 
+# Cita de un lead de Walcu (scripts/walcu_agregar.py y, con su mapeo, la API de Walcu).
+# false: cita = lead con negociación creada (se le dio presupuesto, en el concesionario o por teléfono), sea cual sea su
+#   última actividad. Una actividad de presupuesto por teléfono sin negociación no es cita.
+# true (o sin esta clave): una negociación cuya última actividad es de actividades_no_cita (config/walcu_export.yaml) no
+#   es cita ni venta; y con la API, la cita es la visita asistida (showed_up).
+# Tras cambiarla hay que volver a generar y cargar los CSV de Walcu (infra/deploy.md, 7.22).
+cita_excluye_presupuesto_telefono: false
+
 # Google Ads (regla del responsable de marketing): los leads, citas y ventas de Walcu de estos orígenes cuentan como
 # de Google Ads. Sin esta sección, el bloque de Google Ads no atribuye nada. Tras cambiarla: make referencias-gads.
 google_ads:

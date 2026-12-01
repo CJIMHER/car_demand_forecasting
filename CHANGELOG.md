@@ -1,5 +1,19 @@
 # Cambios
 
+## 2026-12-01 · Citas: cuenta el presupuesto por teléfono (rama hito-1b-citas-telefono)
+
+- **`cita_excluye_presupuesto_telefono`** (`config/concesionario.yaml`, aquí false; sin la clave, true): cita = lead con
+  negociación, sea cual sea su última actividad; venta = su negociación cerrada como vendida. Sin negociación no hay cita.
+- **`make walcu-agregar NEGOCIACIONES=… VENTAS=…`**: un lead tiene negociación por «Id negociación creada» o por la
+  exportación de negociaciones («ID Origen Lead»); varias, una sola cita. Escribe los tres CSV de una vez o ninguno. El
+  registro cuenta de dónde sale cada cita.
+- **API de Walcu**: con false, cita = estado de negociación (`estados_lead.negociacion`, sin mapear) y no la visita
+  asistida; hasta mapearlo no genera semanas y sigue el CSV.
+- Los umbrales de los criterios no cambian. Hay que regenerar y recargar los CSV: `infra/deploy.md`, 7.22.
+- Decisiones: exclusiones, canal y semana son los del lead, aunque la negociación sea de otra sede (se cuentan); las
+  ventas por fecha de venta no cambian (ya contaban toda negociación vendida); si ninguna negociación casa con un
+  lead, no se escribe nada; un identificador repetido en los leads se cuenta y no se corrige.
+
 ## 2026-12-01 · GA4: fuente «META», coste por campaña y pruebas en la imagen (rama hito-1b-google-ads-2)
 
 - **`grupos_ga4`**: la fuente «META» (sin distinguir mayúsculas, con cualquier medio) es meta; GA4 la da por Organic Social

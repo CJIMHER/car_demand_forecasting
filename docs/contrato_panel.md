@@ -512,7 +512,7 @@ Es una comparación con un modelo, no un experimento.
 | `walcu` | sí/no | Hay carga de Walcu de esa semana |
 | `citas_completas`, `ventas_completas` | sí/no | Cohorte cumplida para citas y para ventas; vacías sin carga de Walcu |
 | `cruce` | nombre / equivalencia / vacío | Cómo casa con Walcu. Vacío: ningún lead de Walcu con ese nombre (sus cifras de Walcu quedan vacías, nunca cero). Una campaña que casa en alguna semana tiene 0 en las semanas con carga sin leads |
-| `leads`, `citas`, `ventas` y sus `_vn`, `_vo` | número | De Walcu, por semana del lead. Cita: el lead tiene negociación (API: cita con `showed_up`); venta: negociación cerrada como vendida (API: lead en estado de venta, con o sin cita). Coste por venta |
+| `leads`, `citas`, `ventas` y sus `_vn`, `_vo` | número | De Walcu, por semana del lead. Cita: el lead tiene negociación, también si el presupuesto fue por teléfono (con `cita_excluye_presupuesto_telefono: true`, no si esa es su última actividad; API: estado de negociación, o con true la visita con `showed_up`); venta: negociación cerrada como vendida (API: lead en estado de venta, con o sin cita). Coste por venta |
 | `ventas_con_cita` y sus `_vn`, `_vo` | número | Ventas con una cita asistida antes de la venta: la tasa de cita a venta (criterio d, previsión). En las cargas por CSV, igual a `ventas` |
 | `leads_cercana`, `leads_fuera`, `leads_sin_zona`, `num_inexistente` | número | Zona por código postal (zona cercana del concesionario) y números inexistentes |
 

@@ -207,7 +207,9 @@ def cfg_mapeado(cfg):
     return dataclasses.replace(cfg, mapeo=MAPEO)
 
 
-def _cargar(pg, monkeypatch, cfg, datos, momento=MOMENTO, desde=DESDE, entorno=ENTORNO, bucket=None, **red):
+def _cargar(pg, monkeypatch, cfg, datos, momento=MOMENTO, desde=DESDE, entorno=ENTORNO, bucket=None, excluye_telefono=True, **red):
+    conc = dataclasses.replace(crm.cc.cargar(), cita_excluye_telefono=excluye_telefono)
+    monkeypatch.setattr(crm.cc, "cargar", lambda *a: conc)
     w = Walcu(datos, cfg, **red)
     monkeypatch.setattr(cx, "_urlopen", w)
     bucket = bucket if bucket is not None else Bucket()
@@ -496,6 +498,31 @@ def test_walcu_por_semanas_desde_la_api_con_cita_por_showed_up(pg, monkeypatch, 
     # Ventas del CRM: la de lead1, en septiembre (el mes del Firmado), VO Golf
     assert pg.execute("SELECT mes, tipo, modelo, ventas FROM panel_ventas_crm").fetchall() == [
         (date(2026, 9, 1), "VO", "Golf", 1)]
+
+
+def test_cita_por_negociacion_desde_la_api(pg, monkeypatch, cfg):
+    """Con la opción en false, cita = estado de negociación (o de venta); ni la visita sola ni la asistencia cuentan."""
+    el = {**MAPEO["estados_lead"], "negociacion": ["En curso"]}
+    cfg = dataclasses.replace(cfg, mapeo={**MAPEO, "estados_lead": el})
+    datos = datos_base()
+    datos["saleleads"].append(lead("lead6", "2026-09-08T09:00:00Z", "[VN] Polo", "SEDE-VN", "Nuevo",
+                                   [("Nuevo", "2026-09-08T09:00:00Z")], tipo="new"))
+    datos["saleleads"].append(lead("lead7", "2026-09-08T09:00:00Z", "[VN] Polo", "SEDE-VN", "Perdido",
+                                   [("En curso", "2026-09-08T09:00:00Z"), ("Perdido", "2026-09-09T09:00:00Z")], tipo="new"))
+    datos["dates"].append(cita("date3", "lead6", True))              # visita asistida sin negociación
+    _cargar(pg, monkeypatch, cfg, datos, excluye_telefono=False)
+    filas = pg.execute("SELECT campana, leads, citas, ventas, ventas_con_cita FROM walcu_campana_semana_vigente "
+                       "ORDER BY campana").fetchall()
+    assert sorted(filas) == [("VO Golf ocasión septiembre", 1, 1, 1, 1), ("[VN] Polo", 2, 1, 0, 0), ("[VN] T-Roc", 2, 2, 1, 1)]
+
+
+def test_sin_estados_de_negociacion_la_api_no_genera_semanas(pg, monkeypatch, cfg_mapeado):
+    resumen, _, _ = _cargar(pg, monkeypatch, cfg_mapeado, datos_base(), excluye_telefono=False)
+    c = resumen["crm"]
+    assert c["semanal"]["escrito"] is False and "negociacion sin mapear" in c["semanal"]["motivo"]
+    for t in ("walcu_campana_semana", "walcu_api_cp_semana"):
+        assert pg.execute(f"SELECT count(*) FROM {t}").fetchone()[0] == 0
+    assert c["ventas"] == 2 and c["ventas_semana"]["escrito"]        # las ventas no dependen de las citas
 
 
 def test_acuerdo_del_tipo_con_car_list(pg, monkeypatch, cfg_mapeado):

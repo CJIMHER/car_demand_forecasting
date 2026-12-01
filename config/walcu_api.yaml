@@ -153,6 +153,10 @@ estados_lead:
     firmado: []
     matriculado: []
     entregado: []
+  # Estados que dicen que el lead tiene negociación (se le dio presupuesto). Con cita_excluye_presupuesto_telefono: false
+  # (config/concesionario.yaml), cita = el lead está o ha estado en uno de estos o en uno de venta. Vacío: no se genera
+  # Walcu por semanas desde la API (sigue el CSV)
+  negociacion: []
   descartado: []
   finales: []
   num_inexistente: []            # estados (o motivos) de «número inexistente», si Walcu los da como estado
@@ -172,8 +176,8 @@ tipos:
 # ---------------------------------------------------------------------------- conexión con lo que ya existe
 # Con datos de la API y el mapeo definido (estados de venta del lead y location), cada carga:
 # - genera walcu_campana_semana (fuente api) con las mismas columnas, exclusiones y cohortes que la carga por CSV
-#   (config/walcu_export.yaml: orígenes, palabras de VO, tipo por defecto). Cita = cita a la que el cliente
-#   asistió (showed_up); venta = lead en estado de venta. La carga por CSV sigue disponible como respaldo;
+#   (config/walcu_export.yaml: orígenes, palabras de VO, tipo por defecto). Cita = el lead tiene negociación
+#   (estados_lead.negociacion); con cita_excluye_presupuesto_telefono: true, la visita asistida (showed_up); venta = lead en estado de venta. La carga por CSV sigue disponible como respaldo;
 # - escribe las ventas del CRM por mes, tipo y modelo (Dirección) y el stock con su fecha de entrada (Dirección y
 #   Ventas).
 # Las semanas generadas empiezan en el lunes de la primera semana completa de la carga inicial.

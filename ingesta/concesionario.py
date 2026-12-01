@@ -82,6 +82,8 @@ class Concesionario:
     # Orígenes de Walcu que cuentan como Google Ads, y si la web con etiqueta UTM de Meta pasa a Meta (google_ads)
     gads_origenes: tuple[str, ...] = ()
     gads_meta_a_meta: bool = False
+    # Cita: True, la negociación con presupuesto por teléfono como última actividad no cuenta; False, sí
+    cita_excluye_telefono: bool = True
 
     def pausa(self, fuente: str) -> Pausa | None:
         return next((p for p in self.pausas if p.fuente == fuente), None)
@@ -156,6 +158,7 @@ def cargar(fichero: Path | None = None) -> Concesionario:
         ciudad=str(propio.get("ciudad") or "").strip() or PROVINCIAS[prov],
         pausas=tuple(_pausas(cfg).values()),
         **_google_ads(cfg),
+        cita_excluye_telefono=_cita(cfg),
     )
 
 
@@ -188,6 +191,13 @@ def _pausas(cfg: dict) -> dict[str, Pausa]:
                                      "y «motivo»")
         pausas[fuente] = Pausa(fuente, desde, motivo)
     return pausas
+
+
+def _cita(cfg: dict) -> bool:
+    valor = cfg.get("cita_excluye_presupuesto_telefono", True)
+    if not isinstance(valor, bool):
+        raise ErrorConfiguracion("config/concesionario.yaml: cita_excluye_presupuesto_telefono es true o false")
+    return valor
 
 
 def _google_ads(cfg: dict) -> dict:

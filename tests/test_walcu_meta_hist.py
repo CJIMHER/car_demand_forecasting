@@ -501,7 +501,7 @@ def _leads(conc):
          "", "", "Sede central", "Ventas VN", "Comercial Uno"],
         ["Raro", "600000002", "r@correo.es", "Portal raro", "Llamar al 612345678", "Km0", "30/10/2026", "", "", "",
          "", "1234", "Sede central", "Ventas VN", "Comercial Tres"],
-        # Negociación creada, pero la última actividad es un presupuesto por teléfono: no es cita (ni venta)
+        # Última actividad, presupuesto por teléfono: cita (y venta) solo con cita_excluye_presupuesto_telefono: false
         ["Pepe Mora", "600000003", "p@correo.es", "Facebook", "VW [VN][2026] Golf noviembre", "Nuevo",
          "05/11/2026 12:00", "N-3", "Presupuesto por teléfono", "En curso (Cerrada / Vendido)", "", cerca,
          "Sede central", "Ventas VN", "Comercial Dos"],
@@ -578,11 +578,11 @@ def test_script_agrega_sin_datos_personales(tmp_path, conc, capsys, wa, formato)
     filas = _filas(texto)
     assert list(csv.reader(io.StringIO(texto)))[0] == list(walcu.COLUMNAS)
     golf = filas[("2026-11-02", "Facebook", "VW [VN][2026] Golf noviembre", "VN")]
-    # Sin excluidos: 4 leads (Ana, Luis, Pepe, Sara); citas: Ana y Sara (Pepe, presupuesto por teléfono, no)
+    # Sin excluidos: 4 leads (Ana, Luis, Pepe, Sara); citas: Ana, Sara y Pepe (presupuesto por teléfono, con negociación)
     assert (golf["leads"], golf["leads_cercana"], golf["leads_fuera"], golf["citas"], golf["ventas"],
-            golf["num_inexistente"]) == ("4", "3", "1", "2", "2", "1")
+            golf["num_inexistente"]) == ("4", "3", "1", "3", "3", "1")
     assert "de comerciales excluidos (no cuentan): 0" in registro
-    assert "no cuenta como cita por su última actividad: 1" in registro
+    assert "no cuenta como cita por su última actividad: 0" in registro
     assert filas[("2026-10-26", "AiVORA", "(sin campaña)", "VO")]["leads_sin_zona"] == "1"
     raro = filas[("2026-10-26", "otros", "(campaña omitida)", "VO")]
     assert raro["leads_fuera"] == "1"                       # «1234» → 01234: provincia 01, fuera de la zona
@@ -598,7 +598,7 @@ def test_script_descarta_los_leads_de_comerciales_excluidos(tmp_path, conc, caps
     assert wa.main([str(_exportacion(tmp_path, conc, formato)), str(salida), "--excluidos", str(excluidos)]) == 0
     texto, registro = salida.read_text(encoding="utf-8"), capsys.readouterr().out
     golf = _filas(texto)[("2026-11-02", "Facebook", "VW [VN][2026] Golf noviembre", "VN")]
-    assert (golf["leads"], golf["citas"], golf["ventas"]) == ("3", "1", "1")      # sin el lead de Sara
+    assert (golf["leads"], golf["citas"], golf["ventas"]) == ("3", "2", "2")      # sin el lead de Sara
     assert "de comerciales excluidos (no cuentan): 1" in registro
     for personal in PERSONALES + ("Otro Que No Está",):     # ni los nombres del fichero de excluidos
         assert personal not in texto and personal not in registro, personal
@@ -644,6 +644,110 @@ def _vacio(tmp_path):
 
 def test_actividades_que_no_cuentan_como_cita_en_la_configuracion(wa):
     assert wa.cargar_config()["actividades_no_cita"] == ["PRESUPUESTO POR TELÉFONO"]
+
+
+# ---- citas: presupuesto por teléfono y exportación de negociaciones
+
+TEL, EXPO, VENDIDA = "PRESUPUESTO POR TELÉFONO", "Visita en exposición", "Cerrada / Vendido"
+# (id, Id negociación creada, última actividad, Estado)
+LEADS_CITAS = [
+    ("L1", "N1", EXPO, "En curso"),              # negociación por el lead y por la exportación
+    ("L2", "", EXPO, "Contactado"),              # tres negociaciones, solo en la exportación; una, vendida
+    ("L3", "N5", TEL, "En curso (Cerrada / Vendido)"),     # presupuesto por teléfono con negociación en el lead
+    ("L4", "", TEL, "En curso"),                 # presupuesto por teléfono sin negociación
+    ("L5", "", TEL, "En curso"),                 # presupuesto por teléfono con negociación solo en la exportación
+    ("L6", "", EXPO, "Perdido (Vendido)"),       # sin negociación: ni cita ni venta
+    ("L7", "", "", "En curso")]                  # negociación de otra sede: manda el lead
+NEGS = [("L1", "En curso", "Sevilla"), ("L2", "Perdida", "Sevilla"), ("L2", VENDIDA, "Sevilla"), ("L2", "En curso", "Sevilla"),
+        ("L5", "En curso", "Sevilla"), ("L7", "En curso", "Covey Sevilla"), ("", VENDIDA, "Sevilla"), ("L99", VENDIDA, "Sevilla")]
+
+
+def _citas(tmp_path, conc, formato="csv", leads=LEADS_CITAS, negs=NEGS, id_lead="ID"):
+    cab = [id_lead, "Nombre", "Origen", "Detalle campaña", "Tipo de vehículo solicitado", "Fecha Lead",
+           "Id negociación creada", "Resultado última actividad", "Estado", "Motivo fracaso", "Código postal", "Sede",
+           "Equipo", "UTM Source", "UTM Medium", "UTM Campaign"]
+    filas = [cab] + [[i, "Ana Pérez", conc.web, "Golf", "Nuevo", "10/11/2026", n, act, est, "", "", "Sevilla", "VN",
+                      "google", "cpc", "x"] for i, n, act, est in leads]
+    cab_neg = ["ID Origen Lead", "Cliente", "Estado", "Fecha de cierre", "Tipo negociación", "Modelo", "Sede", "Equipo"]
+    # La venta, dos semanas después del lead: en el CSV semanal cuenta en la semana del lead
+    filas_neg = [cab_neg] + [[i, "Ana Pérez", est, "24/11/2026", "Nuevo", "Golf", sede, "VN"] for i, est, sede in negs]
+    rutas = []
+    for nombre, contenido in (("leads", filas), ("negociaciones", filas_neg)):
+        ruta = tmp_path / f"{nombre}.{formato}"
+        if formato == "xlsx":
+            _xlsx(ruta, contenido)
+        else:
+            with ruta.open("w", encoding="utf-8", newline="") as f:
+                csv.writer(f, delimiter=";").writerows(contenido)
+        rutas.append(str(ruta))
+    return rutas
+
+
+def _con_opcion(wa, monkeypatch, conc, excluye):
+    from dataclasses import replace
+    monkeypatch.setattr(wa.cc, "cargar", lambda *a: replace(conc, cita_excluye_telefono=excluye))
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx"])
+@pytest.mark.parametrize("excluye, citas, ventas", [(False, 5, 2), (True, 3, 1)])
+def test_citas_con_negociaciones(tmp_path, conc, capsys, wa, monkeypatch, excluye, citas, ventas, formato):
+    _con_opcion(wa, monkeypatch, conc, excluye)
+    entrada, negs = _citas(tmp_path, conc, formato)
+    salida, csv_ventas = tmp_path / "walcu_semanal.csv", tmp_path / "walcu_ventas.csv"
+    assert wa.main([entrada, str(salida), "--negociaciones", negs, "--ventas", str(csv_ventas)]) == 0
+    filas = _filas(salida.read_text(encoding="utf-8"))
+    assert list(filas) == [("2026-11-09", conc.web, "Golf", "VN")]           # la semana y el canal del lead
+    f = next(iter(filas.values()))
+    assert (f["leads"], f["citas"], f["ventas"]) == ("7", str(citas), str(ventas))
+    etiquetas = tmp_path / "walcu_semanal_web_etiqueta.csv"
+    assert etiquetas.read_text().splitlines()[1] == f"2026-11-09,VN,google_ads,7,{citas},{ventas},0"
+    # Ventas por fecha de venta: todas las negociaciones vendidas, con o sin lead, igual con las dos opciones
+    assert csv_ventas.read_text().splitlines()[1:] == ["2026-11-23,VN,Golf,3"]
+    registro = capsys.readouterr().out
+    assert f"2 con negociación ({'no cuentan' if excluye else 'cuentan'}) y 1 sin ella" in registro
+    assert "segundas y siguientes del mismo lead: 2" in registro and "en sedes o equipos excluidos (cuentan; manda el lead): 1" in registro
+    for t in (salida.read_text(), etiquetas.read_text(), csv_ventas.read_text(), registro):
+        assert "L1" not in t and "L2" not in t and "Pérez" not in t
+
+
+@pytest.mark.parametrize("excluye, citas, ventas", [(False, 2, 1), (True, 1, 0)])
+def test_citas_sin_la_exportacion_de_negociaciones(tmp_path, conc, capsys, wa, monkeypatch, excluye, citas, ventas):
+    _con_opcion(wa, monkeypatch, conc, excluye)
+    entrada, _ = _citas(tmp_path, conc)
+    assert wa.main([entrada, str(tmp_path / "w.csv")]) == 0
+    f = next(iter(_filas((tmp_path / "w.csv").read_text()).values()))
+    assert (f["citas"], f["ventas"]) == (str(citas), str(ventas))
+    assert "Sin la exportación de negociaciones" in capsys.readouterr().out
+
+
+def test_negociaciones_que_no_se_pueden_enlazar_no_escriben_nada(tmp_path, conc, capsys, wa):
+    salida = tmp_path / "w.csv"
+    casos = [({"negs": [("X1", "En curso", "")]}, "ninguna negociación casa"),
+             ({"id_lead": "Id externo"}, "Id externo"),                 # dice qué columnas con «id» hay
+             ({"negs": [("1.2E+17", "En curso", "")]}, "notación científica")]
+    for i, (caso, error) in enumerate(casos):
+        (tmp_path / str(i)).mkdir()
+        entrada, negs = _citas(tmp_path / str(i), conc, **caso)
+        assert wa.main([entrada, str(salida), "--negociaciones", negs, "--ventas", str(tmp_path / "v.csv")]) == 1
+        assert error in capsys.readouterr().err and not salida.exists() and not (tmp_path / "v.csv").exists()
+    # «123.0» de Excel es 123
+    entrada, negs = _citas(tmp_path, conc, leads=[("123", "", "", "")], negs=[("123.0", "En curso", "")])
+    assert wa.main([entrada, str(salida), "--negociaciones", negs]) == 0
+    assert next(iter(_filas(salida.read_text()).values()))["citas"] == "1"
+
+
+def test_opcion_de_citas_en_la_configuracion(tmp_path, conc):
+    from test_panel import FICTICIO
+
+    from ingesta import concesionario as cc
+    assert conc.cita_excluye_telefono is False
+    f = tmp_path / "c.yaml"
+    for extra, esperado in (("", True), ("\ncita_excluye_presupuesto_telefono: false\n", False)):
+        f.write_text(FICTICIO + extra, encoding="utf-8")
+        assert cc.cargar(f).cita_excluye_telefono is esperado
+    f.write_text(FICTICIO + "\ncita_excluye_presupuesto_telefono: quizás\n", encoding="utf-8")
+    with pytest.raises(cc.ErrorConfiguracion, match="true o false"):
+        cc.cargar(f)
 
 
 # ---- valores reales de la exportación y otras marcas

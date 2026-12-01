@@ -2,13 +2,15 @@
 
 Uso:
   .venv/bin/python scripts/walcu_agregar.py ENTRADA.xlsx|ENTRADA.csv SALIDA.csv [--excluidos FICHERO]
-  make walcu-agregar ENTRADA=… SALIDA=… [EXCLUIDOS=…]
+  make walcu-agregar ENTRADA=… SALIDA=… [NEGOCIACIONES=… [VENTAS=…]] [EXCLUIDOS=…]
+      Con NEGOCIACIONES (--negociaciones), un lead tiene negociación si lo dice su «Id negociación creada» o si hay una
+      negociación con su identificador en «ID Origen Lead». Con VENTAS (--ventas), escribe también el CSV de ventas.
       Escribe además <SALIDA>_web_etiqueta.csv: leads de la web por semana, tipo y etiqueta UTM (etiquetas_web de
       config/walcu_export.yaml), para  make walcu-etiqueta-cargar. Sin las columnas UTM en la exportación, no.
   .venv/bin/python scripts/walcu_agregar.py --negociaciones NEGOCIACIONES.xlsx --ventas VENTAS.csv [--excluidos …]
   make walcu-ventas-agregar NEGOCIACIONES=… SALIDA=… [EXCLUIDOS=…]
 
-Con --negociaciones lee la exportación de NEGOCIACIONES y escribe las ventas por semana de la VENTA (columnas
+Con --negociaciones y --ventas, sin ENTRADA, solo lee la exportación de NEGOCIACIONES y escribe las ventas por semana de la VENTA (columnas
 semana, tipo, modelo, ventas; lo carga  make walcu-ventas-cargar): venta = Estado «Cerrada / Vendido», fecha =
 «Fecha de cierre», tipo de «Tipo negociación» (Nuevo → VN; VO y Km0 → VO), modelo del campo «Modelo» sin la marca
 y con el nombre del catálogo (config/concesionario.yaml, modelos), con las mismas exclusiones (sedes y equipos de
@@ -32,9 +34,10 @@ escriben nunca. En un .xlsx, las celdas de las otras columnas se saltan sin conv
   nombre por línea. Sus leads se descartan antes de agregar. Lleva nombres: no se versiona ni se copia al
   repositorio ni al servidor, y el registro solo dice cuántos leads se han excluido. Si el fichero por
   defecto no existe, no se excluye nada; si se pasa uno con --excluidos y no existe, no se escribe nada.
-- Cita: el lead tiene negociación creada, salvo que su «Resultado última actividad» sea una de
-  actividades_no_cita (PRESUPUESTO POR TELÉFONO). Venta: además, su Estado contiene uno de estados_venta
-  («… (Cerrada / Vendido)»).
+- Cita: el lead tiene negociación creada (una o varias: una sola cita). Con cita_excluye_presupuesto_telefono: true
+  (config/concesionario.yaml), salvo que su «Resultado última actividad» sea una de actividades_no_cita. Venta: lead
+  con cita cuyo Estado contiene uno de estados_venta («… (Cerrada / Vendido)») o con una negociación cerrada como
+  vendida. Los identificadores con que se enlazan solo están en memoria: no se escriben ni se muestran.
 - Tipo (VN o VO), por este orden: 1. el nombre de la campaña ([VN]/[VO], VN o VO al principio, o una de
   palabras_vo: «ocasión», «boutique», «seminuevo» → VO); 2. si no lo dice, sede o equipo de VO (sedes_vo,
   equipos_vo) → VO; 3. el campo «Tipo de vehículo solicitado» (tipos); 4. tipo_por_defecto (VN). Walcu marca
@@ -104,16 +107,22 @@ def cargar_config(fichero: Path | None = None) -> dict:
 
 # --------------------------------------------------------------------------- lectura (solo las columnas necesarias)
 
-def _indices(cabecera: list[str], columnas: dict[str, str], opcionales: frozenset[str] = frozenset()
+def _indices(cabecera: list[str], columnas: dict[str, str | list[str]], opcionales: frozenset[str] = frozenset()
              ) -> dict[str, int]:
     """Posición de cada columna pedida; las de `opcionales` pueden faltar (no se leen)."""
     plegada = [plegar(c) for c in cabecera]
     indices, faltan = {}, []
     for clave, nombre in columnas.items():
-        if plegar(nombre) in plegada:
-            indices[clave] = plegada.index(plegar(nombre))
+        nombres = nombre if isinstance(nombre, list) else [nombre]
+        hay = next((plegar(n) for n in nombres if plegar(n) in plegada), None)
+        if hay is not None:
+            indices[clave] = plegada.index(hay)
         elif clave not in opcionales:
-            faltan.append(nombre)
+            falta = " o ".join(nombres)
+            if len(nombres) > 1:             # para ajustar la configuración: columnas (solo el nombre) que podrían ser
+                otras = [c for c in cabecera if re.search(r"\b(id|identificador)\b", plegar(c)) and not walcu.personal(c)]
+                falta += f" (columnas con «id» en la exportación: {', '.join(otras) or 'ninguna'})"
+            faltan.append(falta)
     if faltan:
         raise ErrorExportacion("faltan columnas en la exportación: " + ", ".join(faltan))
     return indices
@@ -233,12 +242,43 @@ def zona(cp: str, cercanas: tuple[str, ...]) -> str:
     return "cercana" if v[:2] in cercanas else "fuera"
 
 
+def identificador(valor) -> str:
+    """Identificador para enlazar (sin el «.0» de Excel). En notación científica ha perdido cifras: no vale."""
+    v = re.sub(r"\.0+$", "", str(valor or "").strip()).casefold()
+    if re.fullmatch(r"\d+([.,]\d+)?e\+\d+", v):
+        raise ErrorExportacion("los identificadores vienen en notación científica: exporta esa columna como texto")
+    return v
+
+
+class Enlace:
+    """Negociaciones por identificador del lead, de la exportación de negociaciones. Solo en memoria."""
+
+    def __init__(self, cfg: dict, conc: cc.Concesionario):
+        self.neg = Negociaciones(cfg, conc)
+        self.leads: dict[str, tuple[bool, bool]] = {}        # lead → (alguna vendida, alguna de nuestras sedes)
+        self.cuentas: Counter = Counter()
+
+    def anadir(self, fila: dict) -> None:
+        self.cuentas["leidas"] += 1
+        lead = identificador(fila["lead"])
+        if not lead:
+            self.cuentas["sin_lead"] += 1
+            return
+        if lead in self.leads:
+            self.cuentas["repetidas"] += 1
+        vendida, nuestra = self.leads.get(lead, (False, False))
+        self.leads[lead] = (vendida or self.neg.vendida(fila), nuestra or not self.neg.otra_sede(fila))
+
+
 class Agregador:
-    def __init__(self, cfg: dict, conc: cc.Concesionario, excluidos: frozenset[str] = frozenset()):
+    def __init__(self, cfg: dict, conc: cc.Concesionario, excluidos: frozenset[str] = frozenset(),
+                 enlace: Enlace | None = None):
+        self.enlace = enlace
+        self.ids_vistos: set[str] = set()
         self.conc = conc
         self.cercanas = conc.zona_cercana
         self.excluidos = excluidos
-        self.no_cita = {plegar(x) for x in cfg.get("actividades_no_cita") or []}
+        self.por_telefono = {plegar(x) for x in cfg.get("actividades_no_cita") or []}
         self.ventas = {plegar(x) for x in cfg.get("estados_venta") or [] if plegar(x)}     # «contiene»
         self.inexistente = [plegar(x) for x in cfg.get("motivos_num_inexistente") or [] if plegar(x)]
         self.tipos = {plegar(a): t for t, alias in (cfg.get("tipos") or {}).items() for a in alias or []}
@@ -311,7 +351,29 @@ class Agregador:
                 return nombre
         return "otros"
 
+    def cita_y_venta(self, lead: dict) -> tuple[bool, bool]:
+        """Cita: el lead tiene negociación (una o varias), por su campo o por la exportación de negociaciones; con
+        cita_excluye_telefono, salvo por su última actividad. Venta: cita con la negociación cerrada como vendida."""
+        campo = bool(str(lead["negociacion"] or "").strip())
+        enlazada = self.enlace.leads.get(identificador(lead.get("id"))) if self.enlace else None
+        if not (campo or enlazada):
+            self.cuentas["telefono_sin_negociacion"] += plegar(lead["resultado_actividad"]) in self.por_telefono
+            return False, False
+        if plegar(lead["resultado_actividad"]) in self.por_telefono:
+            self.cuentas["telefono_con_negociacion"] += 1
+            if self.conc.cita_excluye_telefono:
+                return False, False
+        if enlazada:
+            self.cuentas["cita_por_los_dos" if campo else "cita_por_negociaciones"] += 1
+            self.cuentas["cita_de_otra_sede"] += not enlazada[1]
+        else:
+            self.cuentas["cita_por_campo"] += 1
+        return True, any(v in plegar(lead["estado"]) for v in self.ventas) or bool(enlazada and enlazada[0])
+
     def anadir(self, lead: dict) -> None:
+        if self.enlace and (i := identificador(lead.get("id"))):
+            self.cuentas["ids_repetidos"] += i in self.ids_vistos
+            self.ids_vistos.add(i)
         self.con_utm = self.con_utm or {"utm_source", "utm_medium", "utm_campaign"} <= set(lead)
         self.cuentas["leidos"] += 1
         if self.excluidos and plegar(lead.get("comercial")) in self.excluidos:
@@ -339,15 +401,12 @@ class Agregador:
         tipo = self.tipo(lead, campana)
         estado = plegar(lead["estado"])
         motivo = plegar(lead["motivo_fracaso"])
-        cita = bool(str(lead["negociacion"] or "").strip())
-        if cita and plegar(lead["resultado_actividad"]) in self.no_cita:
-            cita = False
-            self.cuentas["no_cita"] += 1
+        cita, venta = self.cita_y_venta(lead)
         a = self.filas[((d - timedelta(days=d.weekday())).isoformat(), origen, campana, tipo)]
         a["leads"] += 1
         a[f"leads_{zona(lead['codigo_postal'], self.cercanas)}"] += 1
         a["citas"] += cita
-        a["ventas"] += cita and any(v in estado for v in self.ventas)
+        a["ventas"] += venta
         a["num_inexistente"] += any(m in motivo for m in self.inexistente)
         if self.conc.web and origen == self.conc.web:
             e = self.etiquetas[((d - timedelta(days=d.weekday())).isoformat(), tipo, self.etiqueta(lead))]
@@ -357,7 +416,7 @@ class Agregador:
             if self.etiqueta(lead) == "meta" and medio and self._por_medio(medio) == "google_ads":
                 self.cuentas[f"meta_con_medio_de_google_{tipo}"] += 1
             e["citas"] += cita
-            e["ventas"] += cita and any(v in estado for v in self.ventas)
+            e["ventas"] += venta
             e["num_inexistente"] += any(m in motivo for m in self.inexistente)
         self.estados[estado or "(vacío)"] += 1
         self.tipos_vistos[tipo_crudo or "(vacío)"] += 1
@@ -383,6 +442,22 @@ class Agregador:
             w.writerow([*clave, *(a[c] for c in walcu_etiqueta.COLUMNAS[3:])])
         return salida.getvalue().encode("utf-8")
 
+    def _registro_citas(self) -> str:
+        c, e = self.cuentas, self.enlace
+        cuentan = "no cuentan" if self.conc.cita_excluye_telefono else "cuentan"
+        texto = (f"Citas: última actividad de presupuesto por teléfono, {c['telefono_con_negociacion']} con negociación "
+                 f"({cuentan}) y {c['telefono_sin_negociacion']} sin ella (nunca cuentan). ")
+        if e is None:
+            return texto + ("Sin la exportación de negociaciones: solo se ha mirado «Id negociación creada».")
+        n = len(e.leads)
+        return texto + (
+            f"Negociación por el lead y por la exportación de negociaciones: {c['cita_por_los_dos']}; solo por la "
+            f"exportación: {c['cita_por_negociaciones']}; solo por el lead: {c['cita_por_campo']}; con todas sus "
+            f"negociaciones en sedes o equipos excluidos (cuentan; manda el lead): {c['cita_de_otra_sede']}. "
+            f"Negociaciones leídas: {e.cuentas['leidas']}; sin lead de origen: {e.cuentas['sin_lead']}; segundas y "
+            f"siguientes del mismo lead: {e.cuentas['repetidas']}. Leads con negociación: {n}, de ellos en la exportación "
+            f"de leads: {len(self.ids_vistos & set(e.leads))}. Leads con el identificador repetido: {c['ids_repetidos']}.")
+
     def registro(self) -> str:
         """Solo recuentos y valores de listas del CRM que se repiten; nada que parezca un dato personal."""
         def lista(cont: Counter, minimo: int) -> str:
@@ -394,7 +469,8 @@ class Agregador:
             f"de empresas del grupo con su propio marketing (no cuentan): {c['otra_empresa']}; "
             f"de campañas de otras marcas (no cuentan): {c['otra_marca']}; "
             f"sin fecha válida (no cuentan): {c['sin_fecha']}; "
-            f"con negociación que no cuenta como cita por su última actividad: {c['no_cita']}; "
+            f"con negociación que no cuenta como cita por su última actividad: "
+            f"{c['telefono_con_negociacion'] if self.conc.cita_excluye_telefono else 0}; "
             f"tipo por el nombre de la campaña: {self.tipo_por['campana']}, por sede o equipo de VO: "
             f"{self.tipo_por['sede_equipo']}, por el tipo de vehículo solicitado: {self.tipo_por['campo']}, "
             f"por defecto ({self.tipo_defecto}): {self.tipo_por['defecto']}; "
@@ -402,6 +478,7 @@ class Agregador:
             f"campañas omitidas por parecer un dato personal: {c['campanas_omitidas']}.",
             f"Leads de la web con fuente de Meta y medio de Google Ads (cuentan como meta): VN "
             f"{c['meta_con_medio_de_google_VN']}, VO {c['meta_con_medio_de_google_VO']}.",
+            self._registro_citas(),
             f"Estados: {lista(self.estados, 1)}",
             f"Tipos de vehículo: {lista(self.tipos_vistos, 1)}",
             f"Motivos de fracaso que se repiten al menos {MIN_MOSTRAR} veces: {lista(self.motivos, MIN_MOSTRAR)}",
@@ -441,17 +518,23 @@ class Negociaciones:
             return SIN_MODELO_VENTAS
         return texto
 
+    def vendida(self, neg: dict) -> bool:
+        return any(v in plegar(neg.get("estado")) for v in self.ventas)
+
+    def otra_sede(self, neg: dict) -> bool:
+        sede, equipo = plegar(neg.get("sede")), plegar(neg.get("equipo"))
+        return (any(x in sede for x in self.sedes) or any(x in equipo for x in self.equipos)
+                or self.conc.otra_empresa(neg.get("sede")) or self.conc.otra_empresa(neg.get("equipo")))
+
     def anadir(self, neg: dict) -> None:
         self.cuentas["leidas"] += 1
-        if not any(v in plegar(neg.get("estado")) for v in self.ventas):
+        if not self.vendida(neg):
             return
         self.cuentas["ventas_leidas"] += 1
         if self.excluidos and plegar(neg.get("comercial")) in self.excluidos:
             self.cuentas["excluidas"] += 1
             return
-        sede, equipo = plegar(neg.get("sede")), plegar(neg.get("equipo"))
-        if any(x in sede for x in self.sedes) or any(x in equipo for x in self.equipos) \
-                or self.conc.otra_empresa(neg.get("sede")) or self.conc.otra_empresa(neg.get("equipo")):
+        if self.otra_sede(neg):
             self.cuentas["otra_sede"] += 1
             return
         tipo = self.tipos.get(plegar(neg.get("tipo")))
@@ -501,14 +584,27 @@ def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Conce
 
 
 def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | None = None,
-            excluidos: frozenset[str] = frozenset()) -> Agregador:
+            excluidos: frozenset[str] = frozenset(), negociaciones: Path | None = None) -> Agregador:
     cfg = cfg or cargar_config()
-    ag = Agregador(cfg, conc or cc.cargar(), excluidos)
+    conc = conc or cc.cargar()
     columnas = dict(cfg["columnas"])
+    enlace = None
+    if negociaciones:
+        n = cfg["negociaciones"]
+        enlace = Enlace(cfg, conc)
+        cols = {"lead": n["columna_lead"], **{k: n["columnas"][k] for k in ("estado", "sede", "equipo")}}
+        for fila in leer(negociaciones, cols, frozenset(n.get("opcionales") or [])):
+            enlace.anadir(fila)
+    else:
+        columnas.pop("id", None)                 # sin negociaciones que enlazar, el identificador no se lee
+    ag = Agregador(cfg, conc, excluidos, enlace)
     if not excluidos:
         columnas.pop("comercial", None)          # sin excluidos, la columna del comercial no se lee
     for lead in leer(entrada, columnas, frozenset(cfg.get("opcionales") or [])):
         ag.anadir(lead)
+    if enlace and not (ag.ids_vistos & set(enlace.leads)):
+        raise ErrorExportacion("ninguna negociación casa con un lead: revisa columnas.id y negociaciones.columna_lead de "
+                               "config/walcu_export.yaml")
     return ag
 
 
@@ -518,20 +614,24 @@ def main(argv=None) -> int:
     parser.add_argument("salida", type=Path, nargs="?")
     parser.add_argument("--excluidos", type=Path, default=None,
                         help=f"comerciales excluidos, uno por línea (por defecto {EXCLUIDOS}, si existe)")
-    parser.add_argument("--negociaciones", type=Path, help="exportación de negociaciones: ventas por fecha de venta")
+    parser.add_argument("--negociaciones", type=Path, 
+                        help="exportación de negociaciones: qué leads tienen negociación (y, con --ventas, las ventas)")
     parser.add_argument("--ventas", type=Path, help="con --negociaciones: CSV de ventas que se escribe")
     args = parser.parse_args(argv)
-    if args.negociaciones:
+    if args.entrada and args.ventas and not args.negociaciones:
+        parser.error("con --ventas hace falta --negociaciones")
+    if args.negociaciones and not args.entrada:
         return _main_negociaciones(args)
     if not (args.entrada and args.salida):
         parser.error("hacen falta ENTRADA y SALIDA (o --negociaciones FICHERO --ventas SALIDA)")
     try:
-        ag = agregar(args.entrada, excluidos=leer_excluidos(args.excluidos))
+        ag = agregar(args.entrada, excluidos=leer_excluidos(args.excluidos), negociaciones=args.negociaciones)
         contenido = ag.csv()
         v = walcu.validar(contenido)              # la misma validación que en el servidor
         etiquetas = ag.csv_etiquetas()
         if etiquetas is not None:
             walcu_etiqueta.validar(etiquetas)
+        ventas = _preparar_ventas(args) if args.ventas else None
     except (ErrorExportacion, walcu.ErrorWalcu, OSError, zipfile.BadZipFile, KeyError) as exc:
         print(f"No se ha escrito nada: {type(exc).__name__ if isinstance(exc, KeyError) else exc}", file=sys.stderr)
         return 1
@@ -551,21 +651,33 @@ def main(argv=None) -> int:
         otro = args.salida.with_name(f"{args.salida.stem}_web_etiqueta.csv")
         otro.write_bytes(etiquetas)
         print(f"Escrito {otro.name}. En el servidor: make walcu-etiqueta-cargar FICHERO=<ruta en el servidor>/{otro.name}")
+    if ventas:
+        _escribir_ventas(args, *ventas)
     return 0
 
 
-def _main_negociaciones(args) -> int:
+def _preparar_ventas(args):
     from ingesta import walcu_ventas
+    neg, avisos = agregar_negociaciones(args.negociaciones, excluidos=leer_excluidos(args.excluidos))
+    contenido = neg.csv()
+    v = walcu_ventas.validar(contenido)            # la misma validación que en el servidor
+    return neg, avisos, contenido, v
+
+
+def _main_negociaciones(args) -> int:
     if not args.ventas:
         print("Con --negociaciones hace falta --ventas SALIDA.csv", file=sys.stderr)
         return 1
     try:
-        neg, avisos = agregar_negociaciones(args.negociaciones, excluidos=leer_excluidos(args.excluidos))
-        contenido = neg.csv()
-        v = walcu_ventas.validar(contenido)        # la misma validación que en el servidor
+        ventas = _preparar_ventas(args)
     except (ErrorExportacion, walcu.ErrorWalcu, OSError, zipfile.BadZipFile, KeyError) as exc:
         print(f"No se ha escrito nada: {type(exc).__name__ if isinstance(exc, KeyError) else exc}", file=sys.stderr)
         return 1
+    _escribir_ventas(args, *ventas)
+    return 0
+
+
+def _escribir_ventas(args, neg, avisos, contenido, v) -> None:
     args.ventas.write_bytes(contenido)
     print(neg.registro())
     for a in avisos + v.avisos:
@@ -573,7 +685,6 @@ def _main_negociaciones(args) -> int:
     print(f"Escrito {args.ventas.name}: {len(v.filas)} filas, {sum(f['ventas'] for f in v.filas)} ventas, de la "
           f"semana del {v.desde:%d-%m-%Y} a la del {v.hasta:%d-%m-%Y}.")
     print(f"Para cargarlo en el servidor: make walcu-ventas-cargar FICHERO=<ruta en el servidor>/{args.ventas.name}")
-    return 0
 
 
 if __name__ == "__main__":

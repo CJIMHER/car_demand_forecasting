@@ -27,8 +27,11 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   leads se descartan antes de agregar. Lleva nombres: **no se versiona** (`.gitignore`), no se copia al
   repositorio ni al servidor, y el registro solo dice cuántos leads se han excluido. Si el de por defecto no
   existe, no se excluye nada; si se indica uno que no existe, no se escribe nada.
-- Cita: el lead tiene negociación creada, salvo que su «Resultado última actividad» esté en
-  `actividades_no_cita` (PRESUPUESTO POR TELÉFONO). Venta: cita y un estado de `estados_venta`. Número
+- Cita: el lead tiene negociación creada, por su campo o, con `NEGOCIACIONES=…`, porque la exportación de
+  negociaciones lo enlaza («ID Origen Lead»); varias negociaciones, una cita. Con `cita_excluye_presupuesto_telefono:
+  true` (`config/concesionario.yaml`), salvo que su «Resultado última actividad» esté en `actividades_no_cita`. Venta:
+  cita con un estado de `estados_venta` o una negociación cerrada como vendida. Si ninguna negociación casa con un
+  lead, no se escribe nada. Con `VENTAS=…` escribe también el CSV de ventas por fecha. Número
   inexistente: el motivo de fracaso contiene uno de `motivos_num_inexistente`. Venta: el Estado contiene
   «Vendido»; número inexistente: «Número inexistente» (valores reales de la exportación).
 - **Tipo VN/VO**, por este orden: 1. el nombre de la campaña (`[VN]`/`[VO]`; VN o VO al principio; una de

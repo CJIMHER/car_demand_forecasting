@@ -11,8 +11,12 @@ columnas:
   campana: Detalle campaña
   tipo: Tipo de vehículo solicitado
   fecha: Fecha Lead
+  # Identificador del lead: solo se lee si se pasa la exportación de negociaciones, para enlazarlas (la primera que
+  # traiga la exportación). Solo en memoria: nunca se escribe. COMPROBAR el nombre con una exportación real
+  id: [ID, ID Lead, Id del lead, Identificador, ID Origen Lead]
   negociacion: Id negociación creada     # con valor: el lead tiene negociación creada = cita…
-  resultado_actividad: Resultado última actividad   # … salvo las de actividades_no_cita
+  # … salvo las de actividades_no_cita, si cita_excluye_presupuesto_telefono (config/concesionario.yaml)
+  resultado_actividad: Resultado última actividad
   estado: Estado
   motivo_fracaso: Motivo fracaso
   codigo_postal: Código postal            # solo para la zona; nunca se escribe
@@ -28,7 +32,8 @@ columnas:
   # Solo se lee si hay comerciales excluidos (fichero local, fuera del repositorio): nunca se escribe
   comercial: Vendedor
 
-# Un lead con negociación creada NO cuenta como cita si su «Resultado última actividad» es uno de estos
+# Solo con cita_excluye_presupuesto_telefono: true (config/concesionario.yaml): un lead con negociación creada NO cuenta
+# como cita si su «Resultado última actividad» es uno de estos
 actividades_no_cita: ["PRESUPUESTO POR TELÉFONO"]
 
 # Venta = negociación cerrada como vendida: lead que cuenta como cita y cuyo Estado CONTIENE alguno de estos
@@ -94,6 +99,8 @@ negociaciones:
     equipo: Equipo
     comercial: Vendedor           # solo si hay comerciales excluidos (fichero local)
   opcionales: [sede, equipo, comercial]
+  # Lead del que sale la negociación (solo para saber si el lead tiene negociación y si está vendida; en memoria)
+  columna_lead: ID Origen Lead
   # Venta: el Estado CONTIENE alguno de estos (valor real: «Cerrada / Vendido»)
   estados_venta: [Cerrada / Vendido]
   # Tipo negociación → VN o VO (Km0 es VO); otro valor: la negociación no cuenta y se avisa

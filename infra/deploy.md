@@ -702,6 +702,22 @@ cada semana cambiada queda con sus filas nuevas (las anteriores se conservan, fu
 
 Cambiar `google_ads` en `config/concesionario.yaml`: `make deploy` y `make referencias-gads`.
 
+### 7.22 Citas: presupuesto por teléfono
+
+Cita = lead con negociación, también por teléfono (`cita_excluye_presupuesto_telefono: false`). Los datos ya cargados siguen
+con la regla anterior hasta recargarlos enteros.
+
+1. En el Mac, con las exportaciones completas en `~/cdf_privado` (.xlsx o .csv; un .numbers no se lee):
+   `make walcu-agregar ENTRADA="$HOME/cdf_privado/leads.xlsx" NEGOCIACIONES="$HOME/cdf_privado/negociaciones.xlsx"
+   SALIDA="$HOME/cdf_walcu/walcu_semanal.csv" VENTAS="$HOME/cdf_walcu/walcu_ventas.csv"` (en una línea). Escribe también
+   `walcu_semanal_web_etiqueta.csv`. Mirar en el registro la línea «Citas».
+2. Copiar al servidor solo los tres CSV, nunca las exportaciones.
+3. En el servidor, `make deploy` y, en este orden: `make walcu-cargar`, `make walcu-etiqueta-cargar` y
+   `make walcu-ventas-cargar`, cada uno con su `FICHERO=`.
+4. `make referencias-meta`, `make referencias-gads` y `make precalcular DIA=<hoy>`.
+
+Las semanas siguientes, siempre con `NEGOCIACIONES=`: si no, los leads sin «Id negociación creada» quedan sin cita.
+
 ## 8. Día a día
 
 ```bash

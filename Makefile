@@ -154,9 +154,9 @@ walcu-ventas-cargar: ## Ventas de Walcu por semana de la venta: make walcu-venta
 	@test -n "$(FICHERO)" -a -f "$(FICHERO)" || { echo "Uso: make walcu-ventas-cargar FICHERO=/ruta/del/fichero.csv"; exit 1; }
 	$(JOBS) python -m ingesta.walcu_ventas cargar --nombre "$(notdir $(FICHERO))" $(if $(HASTA),--hasta $(HASTA)) < "$(FICHERO)"
 
-walcu-agregar: ## (Mac) Agrega la exportación de leads de Walcu: make walcu-agregar ENTRADA=leads.xlsx SALIDA=walcu.csv [EXCLUIDOS=…]
+walcu-agregar: ## (Mac) Agrega la exportación de leads de Walcu: make walcu-agregar ENTRADA=leads.xlsx SALIDA=walcu.csv [NEGOCIACIONES=… [VENTAS=…]] [EXCLUIDOS=…]
 	@test -n "$(ENTRADA)" -a -n "$(SALIDA)" || { echo "Uso: make walcu-agregar ENTRADA=leads.xlsx SALIDA=walcu_semanal.csv"; exit 1; }
-	$(PYTHON) scripts/walcu_agregar.py "$(ENTRADA)" "$(SALIDA)" $(if $(EXCLUIDOS),--excluidos "$(EXCLUIDOS)")
+	$(PYTHON) scripts/walcu_agregar.py "$(ENTRADA)" "$(SALIDA)" $(if $(NEGOCIACIONES),--negociaciones "$(NEGOCIACIONES)") $(if $(VENTAS),--ventas "$(VENTAS)") $(if $(EXCLUIDOS),--excluidos "$(EXCLUIDOS)")
 
 walcu-api: ## API de Walcu (cron 06:30): carga incremental de coches, leads y citas; sin credenciales no hace nada
 	$(JOBS) python -m ingesta.walcu_api incremental

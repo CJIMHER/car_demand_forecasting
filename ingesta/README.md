@@ -316,7 +316,7 @@ antes de pedir el siguiente, en `campanas_meta_dia` con la misma huella que la c
   (estados y location encontrados, con recuentos y si están mapeados). Estado en `fuentes_estado` (`walcu_api`,
   tipo `descarga`) y alerta de fuente caída como Meta y GA4.
 - `walcu_crm.py`, tras cada carga: con el mapeo pendiente solo informa. Con él, genera `walcu_campana_semana`
-  (fuente `api`; cita = `showed_up`, venta = estado de venta; zona del código postal; mismas exclusiones y
+  (fuente `api`; cita = estado de negociación, o `showed_up` con `cita_excluye_presupuesto_telefono: true`, venta = estado de venta; zona del código postal; mismas exclusiones y
   cohortes que el CSV, que sigue de respaldo; `ventas` son todas y `ventas_con_cita` las que tuvieron una cita
   asistida antes, para la tasa de cita a venta), `panel_ventas_crm` y, con los estados del vehículo, `panel_stock_vehiculo`. Ver
   `docs/contrato_panel.md`.
