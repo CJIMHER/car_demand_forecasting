@@ -68,16 +68,16 @@ origenes:
 # Columnas que pueden faltar en la exportación
 opcionales: [utm_source, utm_medium, utm_campaign]
 
-# Etiqueta UTM de cada lead de la web (propio.web), sin distinguir mayúsculas: la primera cuya fuente (igual), medio
-# (igual) o parte del medio casa. Sin UTM Source, Medium ni Campaign: sin_etiqueta; lo demás: otros. El orden
-# importa: «facebook / cpc» casa con las dos y es google_ads.
+# Etiqueta UTM de cada lead de la web (propio.web), sin distinguir mayúsculas. La fuente manda sobre el medio:
+# primero, la regla cuya fuente (igual) casa; si ninguna, la primera cuyo medio (igual) o parte del medio casa. Sin UTM
+# Source, Medium ni Campaign: sin_etiqueta; lo demás: otros. «facebook / cpc» es meta.
 etiquetas_web:
-  - etiqueta: google_ads
-    fuente: [google, adwords]
-    medio: [cpc, ppc]
   - etiqueta: meta
     fuente: [meta, facebook, fb, ig, instagram]
     medio_contiene: [meta]
+  - etiqueta: google_ads
+    fuente: [google, adwords]
+    medio: [cpc, ppc]
 
 # ---------------------------------------------------------------------------- negociaciones (ventas por fecha)
 # scripts/walcu_agregar.py --negociaciones: exportación de NEGOCIACIONES de Walcu → CSV de ventas por semana de la

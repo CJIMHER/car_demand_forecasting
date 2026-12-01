@@ -27,13 +27,16 @@ pagado_ga4: [Paid Search, Paid Social, Paid Shopping, Paid Video, Paid Other, Di
 # fuente_palabra: una palabra de la fuente («l.facebook.com»). Sin mayúsculas ni tildes.
 # Tras cambiarlos: make ga4-series DESDE=2023-06-05.
 grupos_ga4:
+  # La fuente manda sobre el medio: meta va delante de google_ads (obligatorio). Una fuente de Meta de pago nunca es
+  # google_ads, aunque llegue como cpc o GA4 la agrupe en Paid Search o Cross-network
+  meta:
+    - canal_ga4: [Paid Social]
+    - {fuente_palabra: [meta, facebook, fb, instagram, ig],
+       medio: [cpc, ppc, cpm, paid, paidsocial, paid_social, paid-social, paid social]}
+    - {fuente_palabra: [meta, facebook, fb, instagram, ig], canal_ga4: [Paid Search, Cross-network]}
   google_ads:
     - canal_ga4: [Paid Search, Cross-network]
     - {fuente: [google], medio: [cpc]}
-  meta:
-    - canal_ga4: [Paid Social]
-    - {fuente_palabra: [facebook, fb, instagram, ig],
-       medio: [cpc, ppc, cpm, paid, paidsocial, paid_social, paid-social, paid social]}
   organico_google:
     - {canal_ga4: [Organic Search], fuente: [google]}
   directo:

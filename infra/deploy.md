@@ -686,8 +686,8 @@ cada semana cambiada queda con sus filas nuevas (las anteriores se conservan, fu
 
 ### 7.21 Google Ads y GA4 por canal
 
-1. Regenerar en el Mac el fichero semanal de Walcu si `make walcu-cargar` lo rechaza por campañas con 9 dígitos seguidos:
-   `make walcu-agregar ENTRADA=… SALIDA=…` (las escribe como «(campaña omitida)» y genera el CSV de etiquetas).
+1. En las siguientes semanas, `make walcu-agregar ENTRADA=… SALIDA=…` (Mac) genera también el CSV de etiquetas y escribe
+   «(id de campaña de Meta)» cuando la campaña es solo un número de 9 o más dígitos.
 2. `make deploy` (migración 0027).
 3. Con los CSV en `/opt/cdf/entrada/`:
    `make walcu-etiqueta-cargar FICHERO=/opt/cdf/entrada/walcu_web_etiqueta_historico.csv` y

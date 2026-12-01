@@ -143,7 +143,8 @@ def test_etiquetas_se_validan_y_sustituyen_por_semanas(pg):
     ("Google", "", "", "google_ads"), ("AdWords", "x", "", "google_ads"), ("bing", "CPC", "", "google_ads"),
     ("x", "ppc", "", "google_ads"), ("FB", "", "", "meta"), ("instagram", "social", "", "meta"),
     ("x", "Meta-ads", "", "meta"), ("", "", "", "sin_etiqueta"), ("newsletter", "email", "", "otros"),
-    ("", "", "solo campaña", "otros"), ("facebook", "cpc", "", "google_ads")])
+    ("", "", "solo campaña", "otros"), ("facebook", "cpc", "", "meta"), ("IG", "ppc", "", "meta"),
+    ("google", "meta", "", "google_ads"), ("", "cpc", "", "google_ads"), ("x", "cpc-meta", "", "meta")])
 def test_etiqueta_utm_de_un_lead(wa, fuente, medio, campana, etiqueta):  # noqa: F811
     a = wa.Agregador(wa.cargar_config(), cc.cargar())
     assert a.etiqueta({"utm_source": fuente, "utm_medium": medio, "utm_campaign": campana}) == etiqueta
@@ -169,6 +170,34 @@ def test_el_script_genera_el_csv_de_etiquetas_sin_datos_personales(tmp_path, wa,
         csv.writer(f, delimiter=";").writerows([EXPORTACION, *(x[:-3] for x in filas)])
     assert wa.main([str(entrada), str(salida)]) == 0
     assert not (tmp_path / "walcu_web_etiqueta.csv").exists() and "Sin CSV de etiquetas" in capsys.readouterr().out
+
+
+def _lead_web(campana, **utm):
+    return {"origen": cc.cargar().web, "campana": campana, "tipo": "Nuevo", "fecha": "10/11/2026", "negociacion": "",
+            "resultado_actividad": "", "estado": "", "motivo_fracaso": "", "codigo_postal": "", "sede": "", "equipo": "",
+            "utm_source": "", "utm_medium": "", "utm_campaign": "", **utm}
+
+
+def test_identificador_de_campana_de_meta_se_sustituye_y_suma(wa):  # noqa: F811
+    a = wa.Agregador(wa.cargar_config(), cc.cargar())
+    for c in ("120212345678901234", "120298765432109876", " 123456789 ", "120212345678901234.0", "1.20212E+17"):
+        a.anadir(_lead_web(c))
+    for c in ("12345678", "Llamar al 612345678", "612 345 678", "VN 120212345678901234"):      # no son solo el número
+        a.anadir(_lead_web(c))
+    filas = {f["campana"]: f["leads"] for f in walcu.validar(a.csv()).filas}
+    assert filas == {"(id de campaña de Meta)": 5, "12345678": 1, "(campaña omitida)": 3}
+    assert "identificadores de campaña de Meta en la campaña: 5" in a.registro() and "1202" not in a.csv().decode()
+    # El control de la carga no cambia: el número en crudo se sigue rechazando
+    with pytest.raises(ErrorWalcu, match="9 dígitos"):
+        walcu.validar(a.csv().replace("(id de campaña de Meta)".encode(), b"120212345678901234"))
+
+
+def test_el_registro_dice_cuantos_leads_cambian_a_meta(wa):  # noqa: F811
+    a = wa.Agregador(wa.cargar_config(), cc.cargar())
+    for fuente, medio in (("facebook", "cpc"), ("ig", "ppc"), ("facebook", "paid"), ("google", "cpc"), ("fb", "")):
+        a.anadir(_lead_web("", utm_source=fuente, utm_medium=medio))
+    assert "con fuente de Meta y medio de Google Ads (cuentan como meta): VN 2, VO 0." in a.registro()
+    assert b"meta,4," in a.csv_etiquetas() and b"google_ads,1," in a.csv_etiquetas()
 
 
 # ================================================================== atribución
@@ -377,6 +406,8 @@ def test_otro_concesionario_sin_rastro_del_propio_en_google_ads(pg, panel_url, p
     ("google", "cpc", "Paid Search", "google_ads"), ("bing", "cpc", "Paid Search", "google_ads"),
     ("google", "cpc", "Cross-network", "google_ads"), ("Google", "CPC", "Unassigned", "google_ads"),
     ("tiktok", "paid", "Paid Social", "meta"), ("l.facebook.com", "cpc", "Unassigned", "meta"),
+    ("facebook", "cpc", "Paid Search", "meta"), ("ig", "x", "Cross-network", "meta"), ("Meta", "ppc", "Paid Search", "meta"),
+    ("facebook.com", "referral", "Organic Social", "otros"),
     ("instagram", "social", "Organic Social", "otros"), ("google", "organic", "Organic Search", "organico_google"),
     ("bing", "organic", "Organic Search", "otros"), ("(direct)", "(none)", "Direct", "directo"),
     ("foro.example", "referral", "Referral", "otros")])
@@ -396,6 +427,10 @@ def test_configuracion_de_los_grupos(tmp_path):
         f.write_text(texto.replace(a, b))
         with pytest.raises(cc.ErrorConfiguracion, match=error):
             gs.cargar_config(f)
+    i, j, k = (texto.index(x) for x in ("  meta:\n    - canal", "  google_ads:\n    - canal", "  organico_google:\n"))
+    f.write_text(texto[:i] + texto[j:k] + texto[i:j] + texto[k:])
+    with pytest.raises(cc.ErrorConfiguracion, match="delante de google_ads"):
+        gs.cargar_config(f)
     ors = gs.cargar_config().grupos.filtro_google_ads()["orGroup"]["expressions"]
     assert ors[0]["filter"] == {"fieldName": "sessionDefaultChannelGroup", "inListFilter": {
         "values": ["Cross-network", "Paid Search"], "caseSensitive": False}}

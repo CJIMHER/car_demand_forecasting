@@ -83,6 +83,10 @@ from ingesta.campanas import ETIQUETA, plegar  # noqa: E402
 PRIMERA_VN_VO = re.compile(r"(vn|vo)(?![a-z0-9])")      # VN o VO al principio del nombre
 SIN_CAMPANA = "(sin campaña)"
 OMITIDA = "(campaña omitida)"
+# Solo un número de 9 o más dígitos (también como lo guarda Excel: «…0.0» o «1.2E+17»): identificador de campaña de Meta
+# que llega por la UTM. Se sustituye antes del control de datos personales, que no cambia.
+ID_META = "(id de campaña de Meta)"
+SOLO_ID = re.compile(r"[0-9]{9,}(\.0+)?|[0-9](\.[0-9]+)?[eE]\+?([89]|[1-9][0-9])")
 OTROS = "otros"
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 NS_REL = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -296,8 +300,14 @@ class Agregador:
         fuente, medio, campana = (plegar(lead.get(f"utm_{c}")) for c in ("source", "medium", "campaign"))
         if not (fuente or medio or campana):
             return "sin_etiqueta"
-        for nombre, fuentes, medios, partes in self.reglas_etiqueta:
-            if fuente in fuentes or medio in medios or any(p in medio for p in partes):
+        for nombre, fuentes, _, _ in self.reglas_etiqueta:       # la fuente manda sobre el medio
+            if fuente in fuentes:
+                return nombre
+        return self._por_medio(medio)
+
+    def _por_medio(self, medio: str) -> str:
+        for nombre, _, medios, partes in self.reglas_etiqueta:
+            if medio in medios or any(p in medio for p in partes):
                 return nombre
         return "otros"
 
@@ -319,7 +329,10 @@ class Agregador:
             return
         origen = self.origenes.get(plegar(lead["origen"]), OTROS)
         campana = re.sub(r"\s+", " ", str(lead["campana"] or "")).strip() or SIN_CAMPANA
-        if walcu.personal(campana):
+        if SOLO_ID.fullmatch(campana):
+            campana = ID_META
+            self.cuentas["ids_de_campana"] += 1
+        elif walcu.personal(campana):
             campana = OMITIDA
             self.cuentas["campanas_omitidas"] += 1
         tipo_crudo = plegar(lead["tipo"])
@@ -339,6 +352,10 @@ class Agregador:
         if self.conc.web and origen == self.conc.web:
             e = self.etiquetas[((d - timedelta(days=d.weekday())).isoformat(), tipo, self.etiqueta(lead))]
             e["leads"] += 1
+            # Con la regla anterior (en orden, fuente o medio) eran google_ads: cuántos cambian, por tipo
+            medio = plegar(lead.get("utm_medium"))
+            if self.etiqueta(lead) == "meta" and medio and self._por_medio(medio) == "google_ads":
+                self.cuentas[f"meta_con_medio_de_google_{tipo}"] += 1
             e["citas"] += cita
             e["ventas"] += cita and any(v in estado for v in self.ventas)
             e["num_inexistente"] += any(m in motivo for m in self.inexistente)
@@ -381,7 +398,10 @@ class Agregador:
             f"tipo por el nombre de la campaña: {self.tipo_por['campana']}, por sede o equipo de VO: "
             f"{self.tipo_por['sede_equipo']}, por el tipo de vehículo solicitado: {self.tipo_por['campo']}, "
             f"por defecto ({self.tipo_defecto}): {self.tipo_por['defecto']}; "
+            f"identificadores de campaña de Meta en la campaña: {c['ids_de_campana']}; "
             f"campañas omitidas por parecer un dato personal: {c['campanas_omitidas']}.",
+            f"Leads de la web con fuente de Meta y medio de Google Ads (cuentan como meta): VN "
+            f"{c['meta_con_medio_de_google_VN']}, VO {c['meta_con_medio_de_google_VO']}.",
             f"Estados: {lista(self.estados, 1)}",
             f"Tipos de vehículo: {lista(self.tipos_vistos, 1)}",
             f"Motivos de fracaso que se repiten al menos {MIN_MOSTRAR} veces: {lista(self.motivos, MIN_MOSTRAR)}",

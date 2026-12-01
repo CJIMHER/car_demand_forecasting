@@ -15,6 +15,9 @@
   `make ga4-series DESDE=2023-06-05`.
 - **`make ga4-explorar`, sección 7**; **`make gads-ga4-informe`** (protocolo fijado en `config/google_ads.yaml`);
   **`make ga4-series-exportar`**.
+- **La fuente manda sobre el medio**: «facebook / cpc» es meta en las etiquetas UTM y en los grupos de canal de GA4.
+- **`make walcu-agregar`**: una campaña que es solo un número de 9 o más dígitos se escribe «(id de campaña de Meta)». El
+  control de teléfonos de la carga no cambia.
 - Puesta en marcha: `infra/deploy.md`, 7.21. Decisiones: `docs/hitos/hito_1b_google_ads_resumen.md`. Pruebas:
   `tests/test_google_ads.py`.
 

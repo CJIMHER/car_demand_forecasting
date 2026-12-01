@@ -53,6 +53,8 @@ def cargar(cfg) -> Grupos:
 
     if not isinstance(cfg, dict) or set(cfg) != set(NOMBRES):
         raise error("tiene que tener exactamente " + ", ".join(NOMBRES))
+    if list(cfg).index("meta") > list(cfg).index(GOOGLE_ADS):
+        raise error("meta va delante de google_ads (la fuente manda sobre el medio)")
     reglas = []
     for nombre, condiciones in cfg.items():
         if not isinstance(condiciones, list) or not condiciones:

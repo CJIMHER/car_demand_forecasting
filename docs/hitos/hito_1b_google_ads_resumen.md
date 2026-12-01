@@ -23,8 +23,9 @@ los del encargo (`test_referencias_y_reparto_con_los_ficheros_reales`; se salta 
 leads se usa `walcu_semanal_historico.csv`. 32 facturas y 367 filas de etiquetas, válidas.
 
 **`walcu_semanal_2026-11-29.csv` no pasa la validación de `make walcu-cargar`**: 7 filas de la web llevan en la campaña un
-nombre con 9 o más dígitos seguidos, que la validación rechaza como posible teléfono. No se ha relajado. Hay que
-regenerarlo con `make walcu-agregar`, que escribe esas campañas como «(campaña omitida)».
+nombre con 9 o más dígitos seguidos, que la validación rechaza como posible teléfono. No se ha relajado. Ya está
+corregido a mano y cargado: no hay que regenerarlo. Desde ahora `make walcu-agregar` escribe «(id de campaña de Meta)» cuando
+la campaña es solo un número de 9 o más dígitos (identificador que llega por la UTM), sumando las filas que coinciden.
 
 ## No comprobado
 
@@ -42,7 +43,13 @@ sintéticos; sus resultados reales salen al lanzarlo en el servidor.
 - **`web_etiquetada_meta_a_meta: true`**: se mueve la parte del total de Walcu que dice el reparto de la semana, redondeada.
   Entra en las referencias de Meta por año (también en la media de las reglas c y d), pero no en las campañas ni en la
   previsión.
-- **Orden de las etiquetas**: el del encargo. «facebook / cpc» casa con las dos reglas y cuenta como `google_ads`.
+- **La fuente manda sobre el medio** (decidido después): «facebook / cpc» es `meta` en las etiquetas UTM y en los grupos de
+  GA4. El CSV histórico de etiquetas viene agregado con la regla que tuviera quien lo generó: no dice la fuente ni el
+  medio. `make walcu-agregar` escribe cuántos leads tienen fuente de Meta y medio cpc o ppc.
+- **Meta en GA4**: con fuente de Meta, también si GA4 la agrupa en Paid Search o Cross-network. Una visita de Facebook
+  sin medio de pago sigue en `otros`.
+- **Identificador de campaña**: también el número como lo guarda Excel («….0», «1.2E+17»). Un número con texto al lado
+  sigue como «(campaña omitida)».
 - **Sin columnas UTM** en la exportación no se escribe el CSV de etiquetas (todo saldría «sin etiqueta»).
 - **«Con otra etiqueta»** tiene columna propia en el panel, para que cada trimestre sume (19 leads en total).
 - **Otro concesionario** sin la sección `google_ads` no atribuye nada.
