@@ -823,21 +823,26 @@ def test_negociaciones_de_sedes_excluidas_no_dan_cita_ni_venta(tmp_path, conc, c
     assert v.read_text().splitlines()[1:] == ["2026-11-23,VN,Golf,1"]
     registro = capsys.readouterr().out
     assert "de sedes excluidas (no cuentan): 3; leads sin cita por tener solo de esas: 1, de ellos 1 con" in registro
-    assert "otras sedes o empresas: 2;" in registro
+    for texto in ("empresas del grupo (propio.empresas_excluidas), por sede, equipo u origen: 1 (1 vendidas)",
+                  "sedes excluidas (propio.sedes_excluidas), por sede, equipo u origen: 2 (1 vendidas)",
+                  "sedes y equipos de negociaciones.sedes_excluidas: 1 (0 vendidas)"):
+        assert texto in registro, texto
 
 
 @pytest.mark.parametrize("cambios, cuenta", [
-    ({}, "ventas"), ({"sede": "Cartuja Motor"}, "otra_sede"), ({"equipo": "Covey VO"}, "otra_sede"),
-    ({"marca": "SKODA"}, "otra_marca_VN"), ({"marca": "Škoda", "tipo": "VO"}, "otra_marca_VO"),
-    ({"modelo": "SEAT Ibiza", "tipo": "Km0"}, "otra_marca_VO"), ({"modelo": "Cupra Formentor"}, "otra_marca_VN"),
-    ({"sede": "Avisa SEAT"}, "sede_otra_marca"), ({"equipo": "Škoda VN"}, "sede_otra_marca"),
+    ({}, "ventas"), ({"sede": "Cartuja Motor"}, "fuera_sede"), ({"origen": "cartujamotor.com"}, "fuera_sede"),
+    ({"equipo": "Covey VO"}, "fuera_empresa"), ({"sede": "SEAT Córdoba"}, "fuera_otra_sede"),
+    ({"marca": "SKODA"}, "fuera_marca_VN"), ({"marca": "Škoda", "tipo": "VO"}, "fuera_marca_VO"),
+    ({"modelo": "SEAT Ibiza", "tipo": "Km0"}, "fuera_marca_VO"), ({"modelo": "Cupra Formentor"}, "fuera_marca_VN"),
+    ({"sede": "Avisa SEAT"}, "fuera_sede_marca"), ({"equipo": "Škoda VN"}, "fuera_sede_marca"),
     ({"sede": "Volkswagen y Škoda Sevilla"}, "ventas"), ({"sede": "Avisa Audi"}, "ventas"),
     ({"marca": "Audi", "tipo": "VO"}, "ventas"), ({"modelo": "Seatbelt"}, "ventas")])
 def test_ventas_de_sedes_y_marcas_excluidas(wa, conc, cambios, cuenta):
     neg = wa.Negociaciones(wa.cargar_config(), conc)
     neg.anadir({"estado": VENDIDA, "fecha_cierre": "24/11/2026", "tipo": "Nuevo", "modelo": "Golf", "marca": "Volkswagen",
                 "sede": "Sevilla", "equipo": "VN", **cambios})
-    assert {k for k in neg.cuentas if neg.cuentas[k]} == {"leidas", "ventas_leidas", cuenta}
+    vendidas = {f"{cuenta}_vendidas"} if cuenta != "ventas" else set()
+    assert {k for k in neg.cuentas if neg.cuentas[k]} == {"leidas", "ventas_leidas", cuenta, *vendidas}
 
 
 def test_exclusiones_en_la_configuracion(tmp_path):

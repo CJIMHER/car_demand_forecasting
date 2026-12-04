@@ -539,6 +539,7 @@ def generar(hoy: date, conc: Concesionario) -> dict[str, list[dict]]:
     _campana_general(filas, hoy)
     _prevision(filas, hoy, conc)
     _google_ads(filas, hoy)
+    _comparacion_anual(filas, hoy)
     return filas
 
 
@@ -825,6 +826,29 @@ def _google_ads(filas: dict[str, list[dict]], hoy: date) -> None:
                     "citas": n // 5, "ventas": n // 20, "num_inexistente": n // 10, "citas_completas": i > 0})
         q = (q - UN_DIA).replace(day=1)
         q = q.replace(month=3 * ((q.month - 1) // 3) + 1)
+
+
+def _comparacion_anual(filas: dict[str, list[dict]], hoy: date) -> None:
+    """Comparación anual por fechas: año anterior (entero y hasta el mismo día) y año en curso, por canal y tipo."""
+    from ingesta import comparacion_anual as ca
+    corte = hoy - UN_DIA
+    for anio, periodo, desde, hasta in ca.periodos(corte):
+        parte = (hasta - desde).days / 365
+        semanas = max(1, round((hasta - desde).days / 7))
+        for canal, base in (("meta", 1.0), ("google_ads", 0.7)):
+            for tipo, euros, leads, negs, ventas in (("VN", 24000, 900, 110, 40), ("VO", 16000, 300, 40, 12),
+                                                     ("sin_asignar", 600, 0, 0, 0)):
+                if tipo == "sin_asignar" and canal != "meta":
+                    continue
+                real = tipo != "sin_asignar"
+                filas["panel_comparacion_anual"].append({
+                    "dia": corte, "anio": anio, "periodo": periodo, "desde": desde, "hasta": hasta, "canal": canal,
+                    "tipo": tipo, "gasto_cents": round(euros * base * parte * 100),
+                    "fuente_gasto": "api" if canal == "meta" else "facturas",
+                    "leads": round(leads * base * parte) if real else None,
+                    "negociaciones": round(negs * base * parte) if real else None,
+                    "ventas": round(ventas * base * parte) if real else None,
+                    "semanas": semanas, "semanas_walcu": semanas, "semanas_negociaciones": semanas})
 
 
 # --------------------------------------------------------------------------- escritura

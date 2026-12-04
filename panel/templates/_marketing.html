@@ -400,11 +400,12 @@
 
   <section aria-labelledby="t-referencias" class="tarjeta seccion"{{ attrs("referencias", d.referencias) }}>
     <div class="tarjeta-cabeza">
-      <h2 id="t-referencias">Referencias históricas</h2>
+      <h2 id="t-referencias">Por mes del lead: qué dieron los leads de cada periodo</h2>
       {{ marca(d.referencias) }}
     </div>
     {% if d.referencias.hay %}
-    <p class="nota">Campañas de Meta con los leads de Walcu de origen Facebook, por año (semanas ISO){% if d.tipo != "todo" %} · {{ d.tipo }}{% endif %} · solo las semanas terminadas con datos de Meta y de Walcu</p>
+    <p class="nota">Campañas de Meta con los leads de Walcu de origen Facebook, por año (semanas ISO){% if d.tipo != "todo" %} · {{ d.tipo }}{% endif %} · solo las semanas terminadas con datos de Meta y de Walcu. Las citas y las ventas cuentan en la semana del lead, aunque lleguen después: no cuadran con las de Walcu por fechas (más abajo, «Comparación anual»).</p>
+    {% if d.referencias.sin_asignar %}<p class="nota" data-sin-asignar>Gasto de Meta sin asignar a VN ni a VO (campañas sin tipo en el nombre y sin leads de Walcu; solo en «Todo»): {{ d.referencias.sin_asignar }}.</p>{% endif %}
     <div class="tabla-scroll">
       <table class="tabla tabla-movil tabla-referencias">
         <thead>
@@ -425,7 +426,7 @@
         </tbody>
       </table>
     </div>
-    {% if tecnico %}<p class="nota">Las de {{ d.referencias.anio_ref }} son la media de las reglas c y d: un coste por cita (y por lead) como mucho el de {{ d.referencias.anio_ref }} del mismo tipo está «en la media». Los totales de un año incompleto no se comparan con los de uno completo; los costes y las tasas, sí. Lead a cita y coste por cita solo usan las semanas con las citas completas; cita a venta y coste por venta, las de ventas completas{% if d.referencias.incompletas %} ({{ d.referencias.incompletas }}){% endif %}.{% if d.tipo != "todo" %} El gasto de las campañas de VN y VO se reparte por sus leads de Walcu de cada tipo.{% endif %}</p>{% else %}<p class="nota">Los totales de un año incompleto no se comparan con los de uno completo; los costes y las tasas, sí.</p>{% endif %}
+    {% if tecnico %}<p class="nota">Las de {{ d.referencias.anio_ref }} son la media de las reglas c y d: un coste por cita (y por lead) como mucho el de {{ d.referencias.anio_ref }} del mismo tipo está «en la media». Los totales de un año incompleto no se comparan con los de uno completo; los costes y las tasas, sí. Lead a cita y coste por cita solo usan las semanas con las citas completas; cita a venta y coste por venta, las de ventas completas{% if d.referencias.incompletas %} ({{ d.referencias.incompletas }}){% endif %}.{% if d.tipo != "todo" %} El gasto de una campaña va al tipo de su nombre ([VN], [VO], VN o VO al principio, RENTING); el de las que no lo dicen, por sus leads de Walcu de cada tipo.{% endif %}</p>{% else %}<p class="nota">Los totales de un año incompleto no se comparan con los de uno completo; los costes y las tasas, sí.</p>{% endif %}
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 
@@ -465,7 +466,7 @@
     {% if g.referencias %}
     <div class="tabla-scroll">
       <table class="tabla tabla-movil tabla-gads-referencias">
-        {{ cabecera_gads("Referencia por año") }}
+        {{ cabecera_gads("Por mes del lead, por año") }}
         <tbody>
           {% for f in g.referencias %}{{ fila_gads(f) }}{% endfor %}
         </tbody>
@@ -492,6 +493,35 @@
     {% if tecnico %}<p class="nota">Etiqueta: UTM Source y UTM Medium del lead (etiquetas_web de config/walcu_export.yaml). Sale de otra agregación que los totales de arriba: sirve para el reparto, no para sumar.</p>{% endif %}
     {% endif %}
     {% if tecnico %}<p class="nota">Cada semana va al mes de su jueves; las citas y las ventas, a la semana del lead. La referencia de un año llega hasta el último mes maduro (config/google_ads.yaml).</p>{% endif %}
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
+  {% set an = d.anual %}
+  <section aria-labelledby="t-anual" class="tarjeta seccion"{{ attrs("anual", an) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-anual">Comparación anual (por fechas){% if an.hay %}: hasta el {{ an.corte }}{% endif %}</h2>
+      {{ marca(an) }}
+    </div>
+    {% if an.hay %}
+    <p class="nota">Por fechas: negociaciones abiertas y ventas cerradas en el periodo, como en Walcu. Gasto del periodo por fechas de calendario. Facebook cuenta como Meta; la web y «Google Ads», como Google Ads.</p>
+    {% for tb in an.tablas %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-anual" data-canal="{{ tb.canal }}" data-tipo="{{ tb.tipo }}">
+        <caption class="izq">{{ tb.titulo }}</caption>
+        <thead><tr><th scope="col" class="izq">Medida</th>{% for c in an.columnas %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for f in tb.filas %}
+          <tr data-medida="{{ f.clave }}"><th scope="row" class="izq">{{ f.nombre }}</th>{% for v in f.valores %}<td data-etiqueta="{{ an.columnas[loop.index0] }}">{{ v }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+    {% if an.sin_asignar %}<p class="nota" data-sin-asignar>Gasto de Meta sin asignar a VN ni a VO (campañas sin tipo en el nombre y sin leads de Walcu): {{ an.sin_asignar }}.</p>{% endif %}
+    {% if an.sin_negociaciones %}<p class="nota motivo">Sin negociaciones de Walcu por fecha en {{ an.sin_negociaciones }}: negociaciones y ventas sin datos.</p>{% endif %}
+    {% if an.negociaciones_incompletas %}<p class="nota motivo">Faltan semanas de negociaciones en {{ an.negociaciones_incompletas }}.</p>{% endif %}
+    {% if an.faltan_walcu %}<p class="nota motivo">Faltan semanas de leads de Walcu en {{ an.faltan_walcu }}.</p>{% endif %}
+    <p class="nota">Gasto de Meta: el diario de su API; el de una campaña va al tipo de su nombre y, si no lo dice, por sus leads. Gasto de Google Ads: según factura, por mes de factura. Walcu llega por semanas: cada semana cuenta en el año de su jueves.</p>
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 

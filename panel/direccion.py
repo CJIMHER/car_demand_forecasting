@@ -26,6 +26,7 @@ import psycopg
 
 from ingesta.concesionario import Concesionario
 from panel import alertas as pal
+from panel import anual as pan
 from panel import campana_general as cg
 from panel import contrato
 from panel import formato as fmt
@@ -196,6 +197,7 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, tipo: str, h
         "precio": pr.bloque(pg, conc, org["precio"], modelo_vo, f"/direccion?tipo={tipo}", "#direccion"),
         "campana_general": cg.bloque(pg, org["campana_general"], tipo),
         "google_ads": ga.ultimos(pg, org["google_ads"], tipo, conc),
+        "anual": pan.direccion(pg, org["anual"], tipo),
         "origenes": org,
     }
 

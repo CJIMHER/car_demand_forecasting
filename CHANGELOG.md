@@ -1,5 +1,23 @@
 # Cambios
 
+## 2026-12-04 · Comparación anual por fechas y tipo del gasto de Meta (rama hito-1b-comparacion-anual)
+
+- **Tipo del gasto de Meta por el nombre** (`tipo_gasto` de `config/campanas.yaml`): [VN]/[VO], VN o VO al principio o
+  RENTING → VN; todo su gasto va a ese tipo, tenga o no leads en Walcu. Las que no lo dicen, por sus leads; sin leads,
+  «sin asignar», a la vista en el panel. Cambian las referencias por año de VN y VO (la «media» de las reglas c y d);
+  los umbrales, no.
+- **Negociaciones por semana** (`make walcu-agregar … NEGOCIACIONES_SEMANA=…`, `make walcu-negociaciones-cargar`,
+  migración 0028): abiertas por semana de apertura y vendidas por semana de cierre, con origen, tipo y modelo.
+  `walcu_ventas` sigue igual, del mismo agregado.
+- **Marketing, «Comparación anual (por fechas)»**: año anterior (entero y hasta el mismo día) frente al año en curso,
+  Meta y Google Ads, VN y VO: gasto, leads, negociaciones abiertas, ventas cerradas y € por lead, negociación y venta.
+  Las referencias por cohorte se llaman ahora «Por mes del lead: qué dieron los leads de cada periodo». **Dirección**:
+  coste por venta del año en curso por canal y tipo.
+- **Exclusiones de Walcu** (lo de la rama hito-1b-exclusiones-walcu, incluido aquí): consultas generales, sedes
+  excluidas también por el origen de la negociación, y el registro dice cuántos leads y negociaciones quita cada una.
+- Puesta en marcha: `infra/deploy.md`, 7.23. Decisiones: `docs/hitos/hito_1b_comparacion_anual_resumen.md`. Pruebas:
+  `tests/test_comparacion_anual.py`.
+
 ## 2026-12-01 · Exclusiones de la agregación de Walcu (rama hito-1b-exclusiones-walcu)
 
 - **`propio.consultas_generales`** (`config/concesionario.yaml`): fuera el lead con la misma persona de la lista en «Llamante»

@@ -54,3 +54,12 @@ reglas:
   generales: [days, friday, liquidación, liquidacion, boutique]
 
 asignaciones: []
+
+# 4. Tipo del GASTO de cada campaña de Meta (referencias por año y comparación anual por fechas). Sale solo del nombre,
+#    tenga o no leads en Walcu, y todo su gasto va a ese tipo: [VN] o [VO] en cualquier sitio; si no, VN o VO al
+#    principio; si no, una de estas palabras enteras. Las que no lo dicen se reparten por el tipo de sus leads de
+#    Walcu; sin leads, su gasto sale como «sin asignar». Posventa y otras marcas siguen fuera (config/concesionario.yaml).
+#    Tras cambiarlo: make campanas.
+tipo_gasto:
+  palabras:
+    RENTING: VN

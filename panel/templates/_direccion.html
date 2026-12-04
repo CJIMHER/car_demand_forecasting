@@ -148,7 +148,7 @@
     </section>
 
     <section aria-labelledby="t-dir-referencias" class="tarjeta tarjeta-estrecha"{{ attrs("referencias", d.referencias) }}>
-      <h2 id="t-dir-referencias">Referencias por año</h2>
+      <h2 id="t-dir-referencias">Por mes del lead, por año</h2>
       {{ marca(d.referencias) }}
       {% if d.referencias.hay %}
       <div class="tabla-scroll">
@@ -181,6 +181,22 @@
       <div><span class="kpi-etiqueta">Ventas</span><span class="kpi-valor">{{ t.ventas }}</span><span class="kpi-sub">€ / venta: {{ t.cpv }}{% if t.ventas_prov %} · provisional{% endif %}</span></div>
     </div>
     <p class="nota">Últimos {{ d.google_ads.n_meses }} meses completos. {{ d.google_ads.regla }}.{% if d.google_ads.segun_facturas %} Inversión según las facturas del proveedor.{% endif %}</p>
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
+  <section aria-labelledby="t-dir-anual" class="tarjeta"{{ attrs("anual", d.anual) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-dir-anual">Coste por venta por fechas{% if d.anual.hay %}: {{ d.anual.periodo }}{% endif %}</h2>
+      <a class="boton-enlace" href="/marketing?tipo={{ d.tipo }}#t-anual">Ver Marketing</a>
+    </div>
+    {{ marca(d.anual) }}
+    {% if d.anual.hay %}
+    <div class="cifras-marketing">
+      {% for k in d.anual.tarjetas %}
+      <div data-canal="{{ k.canal }}" data-tipo="{{ k.tipo }}"><span class="kpi-etiqueta">{{ k.etiqueta }}</span><span class="kpi-valor">{{ k.valor }}</span><span class="kpi-sub">{{ k.sub }}</span></div>
+      {% endfor %}
+    </div>
+    <p class="nota">Gasto del año entre las ventas cerradas en el año (como en Walcu). Google Ads, según factura.</p>
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 

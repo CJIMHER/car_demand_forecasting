@@ -20,7 +20,7 @@ PYTHON ?= .venv/bin/python
         panel-comprobar panel-logs usuario-alta usuario-baja usuario-rol usuario-restablecer usuarios panel-dev \
         ejemplo-cargar ejemplo-borrar alertas meta ga4 ga4-explorar ga4-series ga4-intencion-informe gads-cargar walcu-etiqueta-cargar referencias-gads \
         gads-ga4-informe ga4-series-exportar campanas gtrends gtrends-enlaces gtrends-subir \
-        meta-historico walcu-cargar walcu-ventas-cargar walcu-ventas-agregar walcu-agregar referencias-meta prevision walcu-api walcu-api-inicial \
+        meta-historico walcu-cargar walcu-ventas-cargar walcu-negociaciones-cargar walcu-ventas-agregar walcu-agregar referencias-meta prevision walcu-api walcu-api-inicial \
         walcu-api-probar walcu-api-mapeo
 
 help:
@@ -154,9 +154,13 @@ walcu-ventas-cargar: ## Ventas de Walcu por semana de la venta: make walcu-venta
 	@test -n "$(FICHERO)" -a -f "$(FICHERO)" || { echo "Uso: make walcu-ventas-cargar FICHERO=/ruta/del/fichero.csv"; exit 1; }
 	$(JOBS) python -m ingesta.walcu_ventas cargar --nombre "$(notdir $(FICHERO))" $(if $(HASTA),--hasta $(HASTA)) < "$(FICHERO)"
 
-walcu-agregar: ## (Mac) Agrega la exportación de leads de Walcu: make walcu-agregar ENTRADA=leads.xlsx SALIDA=walcu.csv [NEGOCIACIONES=… [VENTAS=…]] [EXCLUIDOS=…]
+walcu-agregar: ## (Mac) Agrega la exportación de leads de Walcu: make walcu-agregar ENTRADA=leads.xlsx SALIDA=walcu.csv [NEGOCIACIONES=… [VENTAS=…] [NEGOCIACIONES_SEMANA=…]] [EXCLUIDOS=…]
 	@test -n "$(ENTRADA)" -a -n "$(SALIDA)" || { echo "Uso: make walcu-agregar ENTRADA=leads.xlsx SALIDA=walcu_semanal.csv"; exit 1; }
-	$(PYTHON) scripts/walcu_agregar.py "$(ENTRADA)" "$(SALIDA)" $(if $(NEGOCIACIONES),--negociaciones "$(NEGOCIACIONES)") $(if $(VENTAS),--ventas "$(VENTAS)") $(if $(EXCLUIDOS),--excluidos "$(EXCLUIDOS)")
+	$(PYTHON) scripts/walcu_agregar.py "$(ENTRADA)" "$(SALIDA)" $(if $(NEGOCIACIONES),--negociaciones "$(NEGOCIACIONES)") $(if $(VENTAS),--ventas "$(VENTAS)") $(if $(NEGOCIACIONES_SEMANA),--negociaciones-semana "$(NEGOCIACIONES_SEMANA)") $(if $(EXCLUIDOS),--excluidos "$(EXCLUIDOS)")
+
+walcu-negociaciones-cargar: ## Negociaciones por semana de apertura y de cierre: make walcu-negociaciones-cargar FICHERO=/ruta.csv (sustituye las semanas que trae)
+	@test -n "$(FICHERO)" -a -f "$(FICHERO)" || { echo "Uso: make walcu-negociaciones-cargar FICHERO=/ruta/del/fichero.csv"; exit 1; }
+	$(JOBS) python -m ingesta.walcu_negociaciones cargar --nombre "$(notdir $(FICHERO))" < "$(FICHERO)"
 
 walcu-api: ## API de Walcu (cron 06:30): carga incremental de coches, leads y citas; sin credenciales no hace nada
 	$(JOBS) python -m ingesta.walcu_api incremental

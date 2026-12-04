@@ -105,6 +105,23 @@ class Campanas:
     equivalencias: dict[str, str]
     meta_version: str
     catalogo: dict[str, str]
+    # tipo_gasto.palabras: palabra entera del nombre → VN o VO, si no lleva [VN]/[VO] ni empieza por VN o VO
+    palabras_tipo: tuple[tuple[str, str], ...] = ()
+
+    def tipo_gasto(self, nombre: str | None) -> str | None:
+        """VN o VO del GASTO de una campaña, solo por su nombre (config/campanas.yaml, tipo_gasto): [VN] o [VO]; si no,
+        VN o VO al principio; si no, una de tipo_gasto.palabras («RENTING» → VN). None si el nombre no lo dice (o
+        dice los dos): entonces se reparte por sus leads de Walcu o queda sin asignar."""
+        texto = plegar(nombre)
+        etiquetas = {e.upper() for e in ETIQUETA.findall(texto)}
+        if etiquetas:
+            return etiquetas.pop() if len(etiquetas) == 1 else None
+        m = re.match(r"(vn|vo)(?![a-z0-9])", texto)
+        if m:
+            return m.group(1).upper()
+        tipos = {t for p, t in self.palabras_tipo
+                 if re.search(r"(?<![a-z0-9])" + re.escape(p) + r"(?![a-z0-9])", texto)}
+        return tipos.pop() if len(tipos) == 1 else None
 
     def modelo(self, texto: str) -> tuple[str, bool]:
         """(modelo normalizado con el catálogo, sin datos de mercado)."""
@@ -185,8 +202,11 @@ def cargar(fichero: Path | None = None, catalogo: dict[str, str] | None = None) 
         modelo, sin_mercado = base.modelo(str(a["modelo"])) if a.get("modelo") else (None, False)
         asignaciones[clave] = Clasificacion(a["tipo"], a["ambito"], modelo, sin_mercado, "asignacion")
     equivalencias = {normalizar(k): normalizar(v) for k, v in (cfg.get("equivalencias") or {}).items()}
+    palabras = (cfg.get("tipo_gasto") or {}).get("palabras") or {}
+    if not isinstance(palabras, dict) or any(t not in ("VN", "VO") or not plegar(p) for p, t in palabras.items()):
+        raise ErrorCampanas("config/campanas.yaml: tipo_gasto.palabras es {palabra: VN o VO}")
     return Campanas(generales, asignaciones, equivalencias, str((cfg.get("meta") or {}).get("version_api") or "v24.0"),
-                    catalogo)
+                    catalogo, tuple((plegar(p), t) for p, t in palabras.items()))
 
 
 # --------------------------------------------------------------------------- tablas del panel

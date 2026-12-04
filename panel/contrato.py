@@ -31,7 +31,7 @@ TABLAS = (
     "panel_campana_resultado", "panel_trafico_canal_dia", "panel_campana_semana", "panel_referencia_meta",
     "panel_campana_otra_marca", "panel_precio_vo", "panel_salidas_stock",
     "panel_prevision_modelo", "panel_prevision_semana", "panel_ventas_crm", "panel_campana_general",
-    "panel_gads_mes", "panel_gads_etiqueta",
+    "panel_gads_mes", "panel_gads_etiqueta", "panel_comparacion_anual",
 )
 
 # Tablas del motor de alertas (migración 0009) con el mismo formato (dia, origen, calculado_at). No
@@ -59,6 +59,7 @@ BLOQUES: dict[str, dict[str, tuple[str, ...]]] = {
         "marketing": ("panel_campana_semana", "panel_campana_decision"),   # Meta y Walcu, últimas 4 semanas
         "referencias": ("panel_referencia_meta",),  # 2025 frente a 2026
         "google_ads": ("panel_gads_mes",),          # Google Ads: facturas y Walcu, últimos meses completos
+        "anual": ("panel_comparacion_anual",),      # coste por venta del año en curso por fechas, canal y tipo
         "trafico": ("panel_trafico_canal_dia",),    # GA4 por canal
         "prevision": ("panel_prevision_modelo", "panel_prevision_semana"),   # ventas de Meta, próximas 4 semanas
         "campana_general": ("panel_campana_general",),   # cuándo lanzar una campaña general (VN y VO)
@@ -89,6 +90,8 @@ BLOQUES: dict[str, dict[str, tuple[str, ...]]] = {
         "referencias": ("panel_referencia_meta",),  # referencias históricas de coste (por año)
         # Google Ads: facturas y Walcu por mes, y la etiqueta UTM de los leads de la web (ingesta/gads.py)
         "google_ads": ("panel_gads_mes", "panel_gads_etiqueta"),
+        # Comparación anual por fechas: año anterior frente al año en curso (ingesta/comparacion_anual.py)
+        "anual": ("panel_comparacion_anual",),
         "prevision": ("panel_prevision_modelo",),   # previsión 4 semanas, con escenarios de gasto (analitica/prevision.py)
         "alertas": ALERTAS,
     },

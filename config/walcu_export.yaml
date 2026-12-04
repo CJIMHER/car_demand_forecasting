@@ -95,13 +95,15 @@ negociaciones:
   columnas:
     estado: Estado
     fecha_cierre: Fecha de cierre
+    fecha_apertura: Fecha Negociación   # solo para walcu_negociaciones_semana (semana de apertura)
+    origen: Origen Negociación          # agrupado como los leads (origenes); también para las sedes excluidas
     tipo: Tipo negociación
     modelo: Modelo
     marca: Marca                  # puede faltar: entonces la marca se mira en el modelo, la sede y el equipo
     sede: Sede
     equipo: Equipo
     comercial: Vendedor           # solo si hay comerciales excluidos (fichero local)
-  opcionales: [marca, sede, equipo, comercial]
+  opcionales: [marca, sede, equipo, comercial, fecha_apertura, origen]
   # Lead del que sale la negociación (solo para saber si el lead tiene negociación y si está vendida; en memoria)
   columna_lead: ID Origen Lead
   # Venta: el Estado CONTIENE alguno de estos (valor real: «Cerrada / Vendido»)

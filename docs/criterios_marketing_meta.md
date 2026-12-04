@@ -31,7 +31,7 @@ Si falta un dato, dilo y no lo supongas. Una regla sin su dato no se aplica.
 - **Leads por impresión** = leads / impresiones de Meta (solo para comparar con campañas del mismo modelo y mes).
 - **Zona cercana**: la provincia del concesionario y Andalucía occidental: **Sevilla, Huelva, Cádiz y Córdoba** (para el concesionario de Sevilla). Para otro concesionario, la zona sale de su configuración.
 - **Leads de fuera de zona** = leads cuyo código postal no está en la zona cercana / leads con código postal.
-- **La media** (reglas c y d) = la **referencia de 2025** del mismo tipo (VN o VO; las campañas de VN y VO, con las dos juntas): gasto de Meta de 2025 entre los leads y las citas de Walcu de 2025 de ese tipo (`make referencias-meta`, bloque «Referencias históricas» de Marketing). «En la media» = **como mucho** esa cifra. Sin referencia, la media de las demás campañas de los últimos 90 días, con un 20 % de tolerancia.
+- **La media** (reglas c y d) = la **referencia de 2025** del mismo tipo (VN o VO; las campañas de VN y VO, con las dos juntas): gasto de Meta de 2025 entre los leads y las citas de Walcu de 2025 de ese tipo (`make referencias-meta`, bloque «Por mes del lead: qué dieron los leads de cada periodo» de Marketing). «En la media» = **como mucho** esa cifra. Sin referencia, la media de las demás campañas de los últimos 90 días, con un 20 % de tolerancia.
 
 Los umbrales en euros y en porcentaje valen igual para nuevos (VN) y para ocasión (VO).
 

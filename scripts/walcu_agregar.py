@@ -2,9 +2,12 @@
 
 Uso:
   .venv/bin/python scripts/walcu_agregar.py ENTRADA.xlsx|ENTRADA.csv SALIDA.csv [--excluidos FICHERO]
-  make walcu-agregar ENTRADA=… SALIDA=… [NEGOCIACIONES=… [VENTAS=…]] [EXCLUIDOS=…]
+  make walcu-agregar ENTRADA=… SALIDA=… [NEGOCIACIONES=… [VENTAS=…] [NEGOCIACIONES_SEMANA=…]] [EXCLUIDOS=…]
       Con NEGOCIACIONES (--negociaciones), un lead tiene negociación si lo dice su «Id negociación creada» o si hay una
-      negociación con su identificador en «ID Origen Lead». Con VENTAS (--ventas), escribe también el CSV de ventas.
+      negociación con su identificador en «ID Origen Lead». Con VENTAS (--ventas), escribe también el CSV de ventas, y
+      con NEGOCIACIONES_SEMANA (--negociaciones-semana), el de negociaciones por semana de apertura y de cierre
+      (semana, fecha, origen, tipo, modelo, n; «Fecha Negociación» y «Origen Negociación»), para
+      make walcu-negociaciones-cargar.
       Escribe además <SALIDA>_web_etiqueta.csv: leads de la web por semana, tipo y etiqueta UTM (etiquetas_web de
       config/walcu_export.yaml), para  make walcu-etiqueta-cargar. Sin las columnas UTM en la exportación, no.
   .venv/bin/python scripts/walcu_agregar.py --negociaciones NEGOCIACIONES.xlsx --ventas VENTAS.csv [--excluidos …]
@@ -281,6 +284,16 @@ class Enlace:
         self.leads[lead] = (vendida or self.neg.vendida(fila), nuestra or not self.neg.otra_sede(fila))
 
 
+def mapa_origenes(cfg: dict, conc: cc.Concesionario) -> dict[str, str]:
+    """Origen plegado → nombre con que se escribe (config/walcu_export.yaml, origenes, y la web propia); los demás van
+    a «otros». El mismo para leads y negociaciones."""
+    origenes = {plegar(a): nombre for nombre, alias in (cfg.get("origenes") or {}).items()
+                for a in [nombre, *(alias or [])]}
+    if conc.web:
+        origenes[plegar(conc.web)] = conc.web
+    return origenes
+
+
 class Agregador:
     def __init__(self, cfg: dict, conc: cc.Concesionario, excluidos: frozenset[str] = frozenset(),
                  enlace: Enlace | None = None):
@@ -299,10 +312,7 @@ class Agregador:
             else None
         self.sedes_vo = {plegar(s) for s in cfg.get("sedes_vo") or [] if plegar(s)}
         self.equipos_vo = {plegar(e) for e in cfg.get("equipos_vo") or [] if plegar(e)}
-        self.origenes = {plegar(a): nombre for nombre, alias in (cfg.get("origenes") or {}).items()
-                         for a in [nombre, *(alias or [])]}
-        if conc.web:
-            self.origenes[plegar(conc.web)] = conc.web
+        self.origenes = mapa_origenes(cfg, conc)
         self.reglas_etiqueta = [(r["etiqueta"], *({plegar(x) for x in r.get(k) or []}
                                                   for k in ("fuente", "medio", "medio_contiene")))
                                 for r in cfg.get("etiquetas_web") or []]
@@ -522,7 +532,15 @@ SIN_MODELO_VENTAS = "(sin modelo)"
 
 
 class Negociaciones:
-    """Ventas por semana de la venta, tipo y modelo, desde la exportación de negociaciones."""
+    """Desde la exportación de negociaciones: ventas por semana de la venta, tipo y modelo (walcu_ventas) y
+    negociaciones por semana de apertura y ventas por semana de cierre, con su origen (walcu_negociaciones_semana)."""
+
+    # Exclusiones, en este orden (la primera que casa); el registro cuenta cada una
+    MOTIVOS = (("comercial", "comerciales excluidos"),
+               ("empresa", "empresas del grupo (propio.empresas_excluidas), por sede, equipo u origen"),
+               ("sede", "sedes excluidas (propio.sedes_excluidas), por sede, equipo u origen"),
+               ("otra_sede", "sedes y equipos de negociaciones.sedes_excluidas"),
+               ("sede_marca", "sede o equipo de otra marca (propio.ventas_marcas_excluidas)"))
 
     def __init__(self, cfg: dict, conc: cc.Concesionario, excluidos: frozenset[str] = frozenset()):
         n = cfg["negociaciones"]
@@ -532,7 +550,9 @@ class Negociaciones:
         self.sedes = [plegar(x) for x in n.get("sedes_excluidas") or [] if plegar(x)]
         self.equipos = [plegar(x) for x in n.get("equipos_excluidos") or [] if plegar(x)]
         self.modelos = sorted({m for m in (*conc.modelos_vn, *conc.modelos_vo)}, key=lambda m: -len(m))
-        self.filas: Counter = Counter()
+        self.origenes = mapa_origenes(cfg, conc)
+        self.filas: Counter = Counter()          # (semana de la venta, tipo, modelo) → ventas
+        self.semana: Counter = Counter()         # (semana, apertura | cierre_vendida, origen, tipo, modelo) → n
         self.cuentas: Counter = Counter()
         self.tipos_vistos: Counter = Counter()
 
@@ -554,42 +574,68 @@ class Negociaciones:
     def vendida(self, neg: dict) -> bool:
         return any(v in plegar(neg.get("estado")) for v in self.ventas)
 
-    def otra_sede(self, neg: dict) -> bool:
-        sede, equipo = plegar(neg.get("sede")), plegar(neg.get("equipo"))
-        return (any(x in sede for x in self.sedes) or any(x in equipo for x in self.equipos)
-                or self.sede_excluida(neg))
+    def _donde(self, neg: dict):
+        return [neg.get(c) for c in ("sede", "equipo", "origen")]
 
     def sede_excluida(self, neg: dict) -> bool:
-        """De empresas_excluidas o sedes_excluidas de config/concesionario.yaml: tampoco da cita ni venta al lead."""
-        return any(self.conc.otra_empresa(neg.get(c)) or self.conc.sede_excluida(neg.get(c)) for c in ("sede", "equipo"))
+        """De empresas_excluidas o sedes_excluidas de config/concesionario.yaml (sede, equipo u origen): tampoco da
+        cita ni venta al lead."""
+        return any(self.conc.otra_empresa(t) or self.conc.sede_excluida(t) for t in self._donde(neg))
+
+    def _otra_sede_config(self, neg: dict) -> bool:
+        sede, equipo = plegar(neg.get("sede")), plegar(neg.get("equipo"))
+        return any(x in sede for x in self.sedes) or any(x in equipo for x in self.equipos)
+
+    def otra_sede(self, neg: dict) -> bool:
+        return self._otra_sede_config(neg) or self.sede_excluida(neg)
+
+    def motivo(self, neg: dict) -> str | None:
+        """La exclusión que quita la negociación (sin mirar el coche), o None."""
+        if self.excluidos and plegar(neg.get("comercial")) in self.excluidos:
+            return "comercial"
+        if any(self.conc.otra_empresa(t) for t in self._donde(neg)):
+            return "empresa"
+        if any(self.conc.sede_excluida(t) for t in self._donde(neg)):
+            return "sede"
+        if self._otra_sede_config(neg):
+            return "otra_sede"
+        if any(self.conc.sede_de_otra_marca(neg.get(c)) for c in ("sede", "equipo")):
+            return "sede_marca"
+        return None
 
     def anadir(self, neg: dict) -> None:
         self.cuentas["leidas"] += 1
-        if not self.vendida(neg):
+        vendida = self.vendida(neg)
+        self.cuentas["ventas_leidas"] += vendida
+        motivo = self.motivo(neg)
+        tipo = None if motivo else self.tipos.get(plegar(neg.get("tipo")))
+        if not motivo:
+            self.tipos_vistos[plegar(neg.get("tipo")) or "(vacío)"] += 1
+            if tipo is None:
+                motivo = "tipo_desconocido"
+            elif self.conc.venta_de_otra_marca(tipo, neg.get("marca"), neg.get("modelo")):
+                motivo = f"marca_{tipo}"
+        if motivo:
+            self.cuentas[f"fuera_{motivo}"] += 1
+            self.cuentas[f"fuera_{motivo}_vendidas"] += vendida
             return
-        self.cuentas["ventas_leidas"] += 1
-        if self.excluidos and plegar(neg.get("comercial")) in self.excluidos:
-            self.cuentas["excluidas"] += 1
-            return
-        if self.otra_sede(neg):
-            self.cuentas["otra_sede"] += 1
-            return
-        if any(self.conc.sede_de_otra_marca(neg.get(c)) for c in ("sede", "equipo")):
-            self.cuentas["sede_otra_marca"] += 1
-            return
-        tipo = self.tipos.get(plegar(neg.get("tipo")))
-        if tipo and self.conc.venta_de_otra_marca(tipo, neg.get("marca"), neg.get("modelo")):
-            self.cuentas[f"otra_marca_{tipo}"] += 1
-            return
-        self.tipos_vistos[plegar(neg.get("tipo")) or "(vacío)"] += 1
-        if tipo is None:
-            self.cuentas["tipo_desconocido"] += 1
+        modelo = self.modelo(neg.get("modelo"))
+        origen = self.origenes.get(plegar(neg.get("origen")), OTROS)
+        if "fecha_apertura" in neg:
+            d = fecha(neg.get("fecha_apertura") or "")
+            if d is None:
+                self.cuentas["sin_fecha_apertura"] += 1
+            else:
+                self.semana[(lunes(d), "apertura", origen, tipo, modelo)] += 1
+                self.cuentas["abiertas"] += 1
+        if not vendida:
             return
         d = fecha(neg.get("fecha_cierre") or "")
         if d is None:
             self.cuentas["sin_fecha"] += 1
             return
-        self.filas[((d - timedelta(days=d.weekday())).isoformat(), tipo, self.modelo(neg.get("modelo")))] += 1
+        self.filas[(lunes(d), tipo, modelo)] += 1
+        self.semana[(lunes(d), "cierre_vendida", origen, tipo, modelo)] += 1
         self.cuentas["ventas"] += 1
 
     def csv(self) -> bytes:
@@ -600,22 +646,44 @@ class Negociaciones:
             w.writerow([semana, tipo, modelo, n])
         return salida.getvalue().encode("utf-8")
 
+    def csv_semana(self) -> bytes:
+        """CSV de make walcu-negociaciones-cargar."""
+        from ingesta import walcu_negociaciones
+        salida = io.StringIO()
+        w = csv.writer(salida, lineterminator="\n")
+        w.writerow(walcu_negociaciones.COLUMNAS)
+        for clave, n in sorted(self.semana.items()):
+            w.writerow([*clave, n])
+        return salida.getvalue().encode("utf-8")
+
     def registro(self) -> str:
         c = self.cuentas
         tipos = ", ".join(f"«{t}» {n}" for t, n in self.tipos_vistos.most_common() if not walcu.personal(t))
-        return (f"Negociaciones leídas: {c['leidas']}; ventas: {c['ventas_leidas']}; comerciales excluidos: "
-                f"{c['excluidas']}; otras sedes o empresas: {c['otra_sede']}; sede o equipo de otra marca: "
-                f"{c['sede_otra_marca']}; coche de otra marca: VN {c['otra_marca_VN']}, VO {c['otra_marca_VO']}; tipo desconocido: "
-                f"{c['tipo_desconocido']}; sin fecha de cierre: {c['sin_fecha']}; ventas que cuentan: {c['ventas']}."
-                f"\nTipo negociación de las ventas: {tipos or '—'}")
+        motivos = [(m, t) for m, t in self.MOTIVOS if m != "comercial" or self.excluidos]
+        motivos += [("marca_VN", "coche de otra marca, VN"), ("marca_VO", "coche de otra marca, VO"),
+                    ("tipo_desconocido", "tipo de negociación desconocido")]
+        quitadas = "; ".join(f"{t}: {c[f'fuera_{m}']} ({c[f'fuera_{m}_vendidas']} vendidas)" for m, t in motivos)
+        abiertas = (f"; abiertas que cuentan: {c['abiertas']} (sin fecha de apertura: {c['sin_fecha_apertura']})"
+                    if c["abiertas"] or c["sin_fecha_apertura"] else "")
+        return (f"Negociaciones leídas: {c['leidas']}, {c['ventas_leidas']} vendidas. Quitadas: {quitadas}."
+                f"\nVendidas sin fecha de cierre: {c['sin_fecha']}; ventas que cuentan: {c['ventas']}{abiertas}."
+                f"\nTipo negociación: {tipos or '—'}")
+
+
+def lunes(d: date) -> str:
+    return (d - timedelta(days=d.weekday())).isoformat()
 
 
 def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | None = None,
-                          excluidos: frozenset[str] = frozenset()) -> tuple[Negociaciones, list[str]]:
+                          excluidos: frozenset[str] = frozenset(), por_semana: bool = False
+                          ) -> tuple[Negociaciones, list[str]]:
+    """`por_semana`: hace falta la fecha y el origen de la negociación (para walcu_negociaciones_semana)."""
     cfg = cfg or cargar_config()
     neg = Negociaciones(cfg, conc or cc.cargar(), excluidos)
     columnas = dict(cfg["negociaciones"]["columnas"])
     opcionales = frozenset(cfg["negociaciones"].get("opcionales") or [])
+    if por_semana:
+        opcionales -= {"fecha_apertura", "origen"}
     if not excluidos:
         columnas.pop("comercial", None)
     vistas: set[str] = set()
@@ -623,7 +691,7 @@ def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Conce
         vistas.update(fila)
         neg.anadir(fila)
     avisos = [f"la exportación no trae «{columnas[k]}»: no se excluye por esa columna"
-              for k in sorted(opcionales & set(columnas) - vistas) if neg.cuentas["leidas"]]
+              for k in sorted(opcionales & set(columnas) - vistas - {"fecha_apertura"}) if neg.cuentas["leidas"]]
     return neg, avisos
 
 
@@ -636,7 +704,7 @@ def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | Non
     if negociaciones:
         n = cfg["negociaciones"]
         enlace = Enlace(cfg, conc)
-        cols = {"lead": n["columna_lead"], **{k: n["columnas"][k] for k in ("estado", "sede", "equipo")}}
+        cols = {"lead": n["columna_lead"], **{k: n["columnas"][k] for k in ("estado", "sede", "equipo", "origen")}}
         for fila in leer(negociaciones, cols, frozenset(n.get("opcionales") or [])):
             if not enlace.cuentas["leidas"]:
                 enlace.sin_columnas = [f"«{cols[k]}»" for k in ("sede", "equipo") if k not in fila]
@@ -665,13 +733,15 @@ def main(argv=None) -> int:
     parser.add_argument("--negociaciones", type=Path, 
                         help="exportación de negociaciones: qué leads tienen negociación (y, con --ventas, las ventas)")
     parser.add_argument("--ventas", type=Path, help="con --negociaciones: CSV de ventas que se escribe")
+    parser.add_argument("--negociaciones-semana", type=Path, dest="semana",
+                        help="con --negociaciones: CSV de negociaciones por semana de apertura y de cierre que se escribe")
     args = parser.parse_args(argv)
-    if args.entrada and args.ventas and not args.negociaciones:
-        parser.error("con --ventas hace falta --negociaciones")
+    if (args.ventas or args.semana) and not args.negociaciones:
+        parser.error("con --ventas o --negociaciones-semana hace falta --negociaciones")
     if args.negociaciones and not args.entrada:
         return _main_negociaciones(args)
     if not (args.entrada and args.salida):
-        parser.error("hacen falta ENTRADA y SALIDA (o --negociaciones FICHERO --ventas SALIDA)")
+        parser.error("hacen falta ENTRADA y SALIDA (o --negociaciones FICHERO con --ventas o --negociaciones-semana)")
     try:
         ag = agregar(args.entrada, excluidos=leer_excluidos(args.excluidos), negociaciones=args.negociaciones)
         contenido = ag.csv()
@@ -679,7 +749,7 @@ def main(argv=None) -> int:
         etiquetas = ag.csv_etiquetas()
         if etiquetas is not None:
             walcu_etiqueta.validar(etiquetas)
-        ventas = _preparar_ventas(args) if args.ventas else None
+        ventas = _preparar_ventas(args) if args.ventas or args.semana else None
     except (ErrorExportacion, walcu.ErrorWalcu, OSError, zipfile.BadZipFile, KeyError) as exc:
         print(f"No se ha escrito nada: {type(exc).__name__ if isinstance(exc, KeyError) else exc}", file=sys.stderr)
         return 1
@@ -705,16 +775,29 @@ def main(argv=None) -> int:
 
 
 def _preparar_ventas(args):
-    from ingesta import walcu_ventas
-    neg, avisos = agregar_negociaciones(args.negociaciones, excluidos=leer_excluidos(args.excluidos))
-    contenido = neg.csv()
-    v = walcu_ventas.validar(contenido)            # la misma validación que en el servidor
-    return neg, avisos, contenido, v
+    """La exportación de negociaciones, agregada y validada como en el servidor: (neg, avisos, [(ruta, contenido,
+    cómo se carga)])."""
+    from ingesta import walcu_negociaciones, walcu_ventas
+    neg, avisos = agregar_negociaciones(args.negociaciones, excluidos=leer_excluidos(args.excluidos),
+                                        por_semana=bool(args.semana))
+    salidas = []
+    if args.ventas:
+        v = walcu_ventas.validar(neg.csv())
+        avisos += v.avisos
+        salidas.append((args.ventas, neg.csv(), "walcu-ventas-cargar",
+                        f"{len(v.filas)} filas, {sum(f['ventas'] for f in v.filas)} ventas, de la semana del "
+                        f"{v.desde:%d-%m-%Y} a la del {v.hasta:%d-%m-%Y}"))
+    if args.semana:
+        filas = walcu_negociaciones.validar(neg.csv_semana())
+        semanas = sorted({f["semana"] for f in filas})
+        salidas.append((args.semana, neg.csv_semana(), "walcu-negociaciones-cargar",
+                        f"{len(filas)} filas, de la semana del {semanas[0]:%d-%m-%Y} a la del {semanas[-1]:%d-%m-%Y}"))
+    return neg, avisos, salidas
 
 
 def _main_negociaciones(args) -> int:
-    if not args.ventas:
-        print("Con --negociaciones hace falta --ventas SALIDA.csv", file=sys.stderr)
+    if not (args.ventas or args.semana):
+        print("Con --negociaciones hace falta --ventas SALIDA.csv o --negociaciones-semana SALIDA.csv", file=sys.stderr)
         return 1
     try:
         ventas = _preparar_ventas(args)
@@ -725,14 +808,15 @@ def _main_negociaciones(args) -> int:
     return 0
 
 
-def _escribir_ventas(args, neg, avisos, contenido, v) -> None:
-    args.ventas.write_bytes(contenido)
+def _escribir_ventas(args, neg, avisos, salidas) -> None:
+    for ruta, contenido, _, _ in salidas:
+        ruta.write_bytes(contenido)
     print(neg.registro())
-    for a in avisos + v.avisos:
+    for a in avisos:
         print(f"Aviso: {a}.")
-    print(f"Escrito {args.ventas.name}: {len(v.filas)} filas, {sum(f['ventas'] for f in v.filas)} ventas, de la "
-          f"semana del {v.desde:%d-%m-%Y} a la del {v.hasta:%d-%m-%Y}.")
-    print(f"Para cargarlo en el servidor: make walcu-ventas-cargar FICHERO=<ruta en el servidor>/{args.ventas.name}")
+    for ruta, _, orden, texto in salidas:
+        print(f"Escrito {ruta.name}: {texto}.")
+        print(f"Para cargarlo en el servidor: make {orden} FICHERO=<ruta en el servidor>/{ruta.name}")
 
 
 if __name__ == "__main__":

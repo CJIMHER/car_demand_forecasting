@@ -47,6 +47,10 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   `empresas_excluidas` no dan cita ni venta al lead, ni entran en el CSV de ventas.
 - **Marcas fuera del CSV de ventas** (`propio.ventas_marcas_excluidas`, por tipo): por la marca («Marca», si la
   exportación la trae) o el modelo, y por la sede o el equipo si no nombran también la marca propia.
+- **Negociaciones por semana** (`NEGOCIACIONES_SEMANA=…`, con `NEGOCIACIONES=`): de la exportación de negociaciones,
+  cuántas se abrieron cada semana («Fecha Negociación») y cuántas vendidas se cerraron («Fecha de cierre»), por origen
+  («Origen Negociación», agrupado como los leads), tipo y modelo, para `make walcu-negociaciones-cargar`. Con las
+  mismas exclusiones que las ventas; el registro cuenta lo que quita cada una. Sin esas dos columnas, no escribe nada.
 - **Otras marcas**: los leads de campañas de otras marcas del grupo se descartan, se cuentan y se avisa.
   Listas en `config/concesionario.yaml`: `propio.prefijos_excluidos` (primera palabra seguida de su etiqueta
   entre corchetes: «AU [VN] …») y `propio.palabras_excluidas` (palabra entera en cualquier posición: «EXT SK

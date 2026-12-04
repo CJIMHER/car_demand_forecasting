@@ -718,6 +718,23 @@ con la regla anterior hasta recargarlos enteros.
 
 Las semanas siguientes, siempre con `NEGOCIACIONES=`: si no, los leads sin «Id negociación creada» quedan sin cita.
 
+### 7.23 Comparación anual por fechas, tipo del gasto de Meta y exclusiones de Walcu
+
+1. En el Mac, con las exportaciones completas de leads y de negociaciones (del 01-01-2025 a hoy, .xlsx o .csv; la de
+   negociaciones con «Fecha Negociación» y «Origen Negociación», y la de leads con «Llamante» y «Vendedor»):
+   `make walcu-agregar ENTRADA="$HOME/cdf_privado/leads.xlsx" NEGOCIACIONES="$HOME/cdf_privado/negociaciones.xlsx"
+   SALIDA="$HOME/cdf_walcu/walcu_semanal.csv" VENTAS="$HOME/cdf_walcu/walcu_ventas.csv"
+   NEGOCIACIONES_SEMANA="$HOME/cdf_walcu/walcu_negociaciones_semana.csv"` (en una línea). Escribe cuatro CSV (también
+   `walcu_semanal_web_etiqueta.csv`). Mirar en el registro lo que quita cada exclusión.
+2. Copiar al servidor solo los cuatro CSV, nunca las exportaciones.
+3. En el servidor, `make deploy` (migración 0028) y, en este orden: `make walcu-cargar`, `make walcu-etiqueta-cargar`,
+   `make walcu-ventas-cargar` y `make walcu-negociaciones-cargar`, cada uno con su `FICHERO=`.
+4. `make campanas` (el tipo del gasto por el nombre: rehace referencias de Meta, Google Ads y la comparación anual),
+   `make referencias-gads` y `make precalcular DIA=<hoy>`.
+5. Comprobar con las cifras de `docs/hitos/hito_1b_comparacion_anual_resumen.md`.
+
+Cada semana, `make walcu-agregar` con `NEGOCIACIONES=`, `VENTAS=` y `NEGOCIACIONES_SEMANA=`, y las cuatro cargas.
+
 ## 8. Día a día
 
 ```bash

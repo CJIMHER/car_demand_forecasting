@@ -671,7 +671,8 @@ METRICAS_REF = (("gasto", "Gasto", "euros"), ("leads_meta", "Leads según Meta",
 
 
 def referencias(pg, origen, tipo: str = "todo") -> dict:
-    """Referencias históricas: por año, con la diferencia entre los dos últimos."""
+    """Por mes del lead (cohorte): por año, con la diferencia entre los dos últimos. `sin_asignar`: gasto de Meta que no
+    va ni a VN ni a VO (campañas sin tipo en el nombre y sin leads de Walcu), que solo cuenta en «Todo»."""
     from ingesta import referencias_meta as ref
     if origen is None:
         return ng.bloque(origen, hay=False)
@@ -701,8 +702,15 @@ def referencias(pg, origen, tipo: str = "todo") -> dict:
                    f"{x['semanas_ventas']} con las ventas completas"
                    for a, x in ((a, filas_ref[a]) for a in anios)
                    if x["semanas_citas"] < x["semanas"] or x["semanas_ventas"] < x["semanas"]]
+    todas = ref.leer_referencias(pg, origen)
+    sin_asignar = []
+    for a in anios:
+        if (a, "todo") in todas:
+            g = todas[(a, "todo")]["gasto_cents"] - sum(todas.get((a, t), {}).get("gasto_cents", 0) for t in ("VN", "VO"))
+            if g > 0:
+                sin_asignar.append(f"{a}: {_euros2(g / 100)}")
     return ng.bloque(origen, columnas=columnas, filas=filas, dos=len(ms) == 2, tipo=tipo,
-                     anio_ref=anios[0], incompletas="; ".join(incompletas))
+                     anio_ref=anios[0], incompletas="; ".join(incompletas), sin_asignar="; ".join(sin_asignar))
 
 
 SEMANAS_PREVISION = 4
@@ -713,6 +721,7 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, orden: str, 
     """`gasto`: escenario de gasto de la previsión (% sobre el previsto); `objetivos`: citas objetivo por tipo
     para «cuánto gasto haría falta». `ejemplo`: modo ejemplo explícito; sin él, solo filas reales."""
     from panel import campana_general as cg
+    from panel import anual as pan
     from panel import gads as pg_ads
     from panel import prevision as pp
     org = contrato.origenes(modos, "marketing", ejemplo)
@@ -732,5 +741,6 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, orden: str, 
         "trafico": trafico(pg, org["trafico"], tipo),
         "mes": ultimas_semanas(pg, org["mes"], tipo), "referencias": referencias(pg, org["referencias"], tipo),
         "google_ads": pg_ads.marketing(pg, org["google_ads"], tipo, conc),
+        "anual": pan.marketing(pg, org["anual"], tipo),
         "alertas": pal.bloque_rol(pg, org["alertas"], "marketing", tipo),
     }

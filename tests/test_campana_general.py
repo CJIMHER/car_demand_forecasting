@@ -241,7 +241,7 @@ def test_negociaciones_de_walcu_a_ventas_por_semana(tmp_path):
     contenido = neg.csv().decode()
     assert contenido == ("semana,tipo,modelo,ventas\n2026-11-02,VN,T-Roc,1\n2026-11-02,VO,Polo,1\n"
                          "2026-11-09,VO,(sin modelo),1\n")
-    assert neg.cuentas["excluidas"] == 1 and neg.cuentas["otra_sede"] == 1 and neg.cuentas["ventas"] == 3
+    assert neg.cuentas["fuera_comercial"] == 1 and neg.cuentas["fuera_otra_sede"] == 1 and neg.cuentas["ventas"] == 3
     for personal in ("Juan", "600123456", "Ana", "Excluido"):
         assert personal not in contenido and personal not in neg.registro()
     wv.validar(neg.csv())                          # pasa la validación del servidor
@@ -413,4 +413,5 @@ def test_exclusiones_de_las_negociaciones_de_esta_instancia(tmp_path):
         f"Cerrada / Vendido;0{i % 5 + 1}/11/2026;Nuevo;Golf;{sede};{equipo}\n" for i, (sede, equipo) in enumerate(filas)),
         encoding="utf-8")
     neg, _ = wa.agregar_negociaciones(export)
-    assert neg.cuentas["otra_sede"] == 7 and neg.cuentas["ventas"] == 3       # las dos de Avisa Audi y la de Sevilla
+    fuera = sum(n for k, n in neg.cuentas.items() if k.startswith("fuera_") and not k.endswith("_vendidas"))
+    assert fuera == 7 and neg.cuentas["ventas"] == 3       # las dos de Avisa Audi y la de Sevilla

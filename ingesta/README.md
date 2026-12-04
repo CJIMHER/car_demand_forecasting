@@ -358,3 +358,14 @@ make test
 - `ga4_grupos.py`: grupos de canal de `config/ga4_intencion.yaml`; las series las escribe `ga4_series.py`.
 
 Pruebas: `tests/test_google_ads.py` (las de los ficheros reales se saltan sin `~/cdf_walcu`).
+
+## Comparación anual por fechas (comparacion_anual.py, walcu_negociaciones.py)
+
+- `walcu_negociaciones.py` (`make walcu-negociaciones-cargar`): negociaciones por semana de apertura y ventas por semana
+  de cierre, con origen, tipo y modelo (`walcu_negociaciones_semana`); columnas cerradas, sustituye las semanas que trae.
+- `comparacion_anual.py`: `panel_comparacion_anual`, año anterior frente al año en curso por fechas de calendario, por
+  canal (Meta, Google Ads) y tipo. Lo llama `referencias_meta.actualizar`. El panel también lo importa (va en su Dockerfile).
+- El tipo del gasto de Meta sale del nombre (`Campanas.tipo_gasto`, `tipo_gasto` de `config/campanas.yaml`), también en
+  las referencias por año.
+
+Pruebas: `tests/test_comparacion_anual.py` (las de los ficheros de Meta se saltan sin `~/cdf_walcu`).

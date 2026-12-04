@@ -132,7 +132,9 @@ Después, todas las tablas del bloque se leen solo con ese origen. En consecuenc
 | Marketing | Qué dieron las campañas pasadas: campañas terminadas, toda su vida | `panel_campana_dia` y `panel_campana_semana` |
 | Marketing | Tráfico de la web por canal | `panel_trafico_canal_dia` |
 | Marketing | Campañas de las últimas 4 semanas (Meta y Walcu) | `panel_campana_semana` y la decisión de `panel_campana_decision` |
-| Marketing | Referencias históricas | `panel_referencia_meta` |
+| Marketing | Por mes del lead: qué dieron los leads de cada periodo (cohorte; antes «Referencias históricas») | `panel_referencia_meta` |
+| Marketing | Comparación anual (por fechas): año anterior frente al año en curso, Meta y Google Ads, VN y VO | `panel_comparacion_anual` |
+| Dirección | Coste por venta por fechas del año en curso, por canal y tipo | `panel_comparacion_anual` |
 | Marketing | Previsión 4 semanas (escenarios de gasto y «para conseguir N citas», recalculados con la posterior guardada) | `panel_prevision_modelo` |
 
 **Marketing por tipo.** La vista tiene el selector Todo / Nuevos (VN) / Ocasión (VO):
@@ -541,6 +543,27 @@ costes (su gasto no se reparte).
 | `ventas_con_cita`, `ventas_con_cita_ventas` | número | Ventas con una cita asistida antes (del año y de las semanas con las ventas completas): cita a venta |
 
 Las de 2025 (`criterios_meta.c.referencia_anio`) son la «media» de las reglas c y d.
+
+### panel_comparacion_anual · Comparación anual por fechas
+
+La rehace `ingesta/comparacion_anual.py` con origen `real` al final de cada `referencias_meta.actualizar` (cargas de
+Walcu, de negociaciones, de etiquetas y de facturas, descargas de Meta y GA4, `make campanas`). `dia`: el corte, el
+último día con datos de Meta y de Walcu a la vez.
+
+- **Grano**: año × periodo (`completo`: el año anterior entero; `hasta_dia`: del 1 de enero al corte, en el año en curso
+  y en el anterior) × canal (`meta`, `google_ads`) × tipo (`VN`, `VO` y, solo en Meta, `sin_asignar`).
+- `desde`, `hasta`; `gasto_cents` y `fuente_gasto` (`api`: el diario de Meta por fechas; `facturas` o `gasto_real`:
+  Google Ads por mes de factura); `leads` (Walcu, por semana del lead); `negociaciones` (abiertas) y `ventas`
+  (cerradas como vendidas), de `walcu_negociaciones_semana`; `semanas`, `semanas_walcu` y `semanas_negociaciones`
+  (cuántas hay en el periodo y cuántas están cargadas). Una semana cuenta en el periodo si su jueves cae dentro. NULL:
+  sin datos de esa fuente en el periodo (no es 0).
+- **Tipo del gasto de Meta**: el del nombre de la campaña (`tipo_gasto` de `config/campanas.yaml`); si no lo dice, en
+  proporción a sus leads de Walcu de VN y VO en todas sus semanas; sin leads, `sin_asignar`. Posventa, otras marcas y
+  empresas del grupo, fuera.
+- **Canales**: Meta, los orígenes de `origenes_meta` (`config/campanas_walcu.yaml`); Google Ads, `google_ads.origenes`
+  (`config/concesionario.yaml`).
+- **Cifras de Marketing**: por tipo y canal, gasto, leads, negociaciones abiertas, ventas cerradas y € por lead, por
+  negociación y por venta; el gasto sin asignar, a la vista. **Dirección**: el coste por venta del año en curso.
 
 ### panel_gads_mes y panel_gads_etiqueta · Google Ads
 

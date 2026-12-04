@@ -20,8 +20,9 @@ Rehace:
   cargarse) y tipo (VN, VO y todo), las sumas de gasto, leads según Meta, leads, citas y ventas de Walcu,
   zona y números inexistentes; y, aparte, las de las semanas con citas completas y con ventas completas.
   Los leads de Walcu son todos los de Facebook de ese tipo (casen o no con una campaña). El gasto de una
-  campaña de VN o de VO es de ese tipo; el de una de ambos o sin regla se reparte entre VN y VO en
-  proporción a sus leads de Walcu de esa semana y, si no tiene, solo cuenta en «todo».
+  campaña cuyo nombre dice el tipo (Campanas.tipo_gasto: [VN], [VO], VN o VO al principio, RENTING…) es entero de
+  ese tipo; el de las demás se reparte entre VN y VO en proporción a sus leads de Walcu de esa semana y, si no
+  tiene, solo cuenta en «todo» (el panel lo enseña como «sin asignar»).
 - panel_walcu_sin_cruce: lo que no casa, con el motivo.
 
 Las campañas de otras marcas del grupo (propio.prefijos_excluidos y propio.palabras_excluidas de
@@ -290,7 +291,7 @@ def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas | None = None, cru
             x["gasto_ventas_cents"] += g
     # Con google_ads.web_etiquetada_meta_a_meta, los leads de la web con etiqueta UTM de Meta cuentan aquí (solo en
     # las referencias: ni en las campañas ni en la previsión, que lee panel_campana_semana)
-    from ingesta import gads
+    from ingesta import comparacion_anual, gads
     de_web = [(s, t, {**dict.fromkeys(CAMPOS_WALCU, 0), **w, "leads_sin_zona": w["leads"],
                       "ventas_con_cita": w["ventas"]}) for (s, t), w in gads.traspaso_meta(pg, conc).items()]
     for semana, tipo, w in [(s, t, dict(zip(CAMPOS_WALCU, v))) for (s, _, t), v in walcu.items()] + de_web:
@@ -316,9 +317,9 @@ def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas | None = None, cru
         x = r(semana, "todo")
         gasto_ref(x, semana, g)
         x["leads_meta"] += lm
-        c = clasif[cid]
-        if c.ok and c.ambito in TIPOS:
-            reparto = {c.ambito: (g, lm)}
+        t_nombre = campanas.tipo_gasto(titulo.get(cid))      # el nombre manda, tenga o no leads en Walcu
+        if t_nombre:
+            reparto = {t_nombre: (g, lm)}
         else:
             f = filas.get((semana, cid, titulo.get(cid) or "(sin nombre)"))
             lvn, lvo = (f["leads_vn"] or 0, f["leads_vo"] or 0) if f else (0, 0)
@@ -376,7 +377,8 @@ def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas | None = None, cru
                     excluidas["meta_campanas"], excluidas["walcu_filas"], excluidas["walcu_leads"])
     return {"campanas_semana": len(filas), "sin_cruce": len(informe), "referencias": len(ref),
             "leads_facebook_con_campana_de_meta_pct": round(leads_cruce / leads_fb * 100, 1) if leads_fb else None,
-            "otras_marcas": excluidas, "google_ads": gads.actualizar(pg, conc)}
+            "otras_marcas": excluidas, "google_ads": gads.actualizar(pg, conc),
+            "comparacion_anual": comparacion_anual.actualizar(pg, campanas, cruce, conc)}
 
 
 # --------------------------------------------------------------------------- informe (make referencias-meta)
@@ -450,8 +452,8 @@ def informe(pg) -> str:
                 fila += txt.rjust(16)
             lineas.append(fila)
     if ("todo" in {t for _, t in ref}) and anios:
-        lineas += ["", "VN y VO: el gasto de las campañas de ambos o sin regla se reparte por sus leads de Walcu; "
-                       "sin leads de Walcu, solo cuenta en «todo». Leads de Walcu: origen Facebook (sin AiVORA).",
+        lineas += ["", "VN y VO: el gasto de una campaña va al tipo de su nombre; el de las que no lo dicen, por sus "
+                       "leads de Walcu y, sin ellos, solo en «todo» (sin asignar). Leads de Walcu: origen Facebook (sin AiVORA).",
                    "Lead a cita y coste por cita: solo semanas con las citas completas; cita a venta y coste por "
                    "venta: con las ventas completas (cohorte, config/campanas_walcu.yaml)."]
         for tipo in ("todo",):
