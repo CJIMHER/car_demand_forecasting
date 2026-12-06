@@ -134,3 +134,37 @@ def test_sin_identificador_del_cliente_ninguna_se_enlaza(tmp_path, capsys, wa): 
     assert _origenes(salida.read_text())["Recuperación"] == 5
     assert "enlazados con un lead anterior del mismo cliente: 0" in registro
     assert "no trae el identificador del cliente" in registro
+
+
+# ================================================================== B. sedes
+
+def test_lead_de_sede_excluida_solo_cuenta_con_negociacion_de_la_marca_en_otra_sede(tmp_path, capsys, wa):  # noqa: F811
+    cab = ["ID", "Origen", "Detalle campaña", "Tipo de vehículo solicitado", "Fecha Lead", "Id negociación creada",
+           "Resultado última actividad", "Estado", "Motivo fracaso", "Código postal", "Sede", "Equipo"]
+    leads = [("C1", "Cartuja Motor"),      # negociación de un Volkswagen en otra sede: cuenta
+             ("C2", "Cartuja Motor"),      # su negociación, en Cartuja Motor: fuera
+             ("C3", "Cartuja Motor"),      # negociación en otra sede, pero de un coche de otra marca: fuera
+             ("C4", "CARTUJA MOTOR VN"),   # sin negociación: fuera
+             ("S1", "Sevilla")]            # sede propia: cuenta
+    ruta = tmp_path / "leads.csv"
+    with ruta.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, delimiter=";").writerows([cab, *[[i, "Facebook", FB, "Nuevo", "10/11/2026", "", "", "", "", "",
+                                                          sede, "VN"] for i, sede in leads]])
+    negs = tmp_path / "negs.csv"
+    with negs.open("w", encoding="utf-8", newline="") as fh:
+        csv.writer(fh, delimiter=";").writerows([
+            ["ID Origen Lead", "Estado", "Fecha de cierre", "Tipo negociación", "Modelo", "Sede", "Equipo"],
+            ["C1", "En curso", "", "Nuevo", "Golf", "Dos Hermanas", "VN"],
+            ["C2", "En curso", "", "Nuevo", "Golf", "Cartuja Motor", "VN"],
+            ["C3", "En curso", "", "Nuevo", "Škoda Fabia", "Avisa Sevilla", "VN"],
+            ["S1", "En curso", "", "Nuevo", "Golf", "Sevilla", "VN"]])
+    salida = tmp_path / "w.csv"
+    assert wa.main([str(ruta), str(salida), "--negociaciones", str(negs)]) == 0
+    f = next(iter(csv.DictReader(salida.read_text().splitlines())))
+    assert (f["leads"], f["citas"]) == ("2", "2")
+    registro = capsys.readouterr().out
+    assert "de sedes excluidas, por la sede (no cuentan): 3, salvo 1 con negociación de la marca" in registro
+    assert "de coches de otra marca 1" in registro
+    # Sin la exportación de negociaciones no se sabe: los cuatro de Cartuja Motor, fuera
+    assert wa.main([str(ruta), str(tmp_path / "x.csv")]) == 0
+    assert "por la sede (no cuentan): 4, salvo 0" in capsys.readouterr().out

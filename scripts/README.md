@@ -43,10 +43,12 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   hoy Covey): los leads cuya sede, equipo u origen contienen ese texto se descartan; se cuentan y se avisa.
 - **Consultas generales** (`propio.consultas_generales`): fuera el lead con la misma persona de la lista en «Llamante» y en
   «Vendedor», en cualquier orden de nombre y apellidos. «Llamante» solo se lee si hay lista; nunca se escribe.
-- **Sedes excluidas** (`propio.sedes_excluidas`): fuera los leads por sede u origen. Las negociaciones de esas sedes y de
-  `empresas_excluidas` no dan cita ni venta al lead, ni entran en el CSV de ventas.
-- **Marcas fuera del CSV de ventas** (`propio.ventas_marcas_excluidas`, por tipo): por la marca («Marca», si la
-  exportación la trae) o el modelo, y por la sede o el equipo si no nombran también la marca propia.
+- **Sedes excluidas** (`propio.sedes_excluidas`): fuera el lead cuya sede contiene uno de esos textos (nunca por la web
+  de origen), salvo que tenga una negociación de un coche de la marca en otra sede (hace falta `NEGOCIACIONES=`).
+- **Negociaciones**: cuenta toda negociación de un coche de la marca, sea cual sea la sede (otra marca del grupo, otra
+  sede propia o una sede excluida): solo quedan fuera las de `empresas_excluidas` (por sede, equipo u origen) y los
+  coches de otras marcas (`propio.ventas_marcas_excluidas`, por tipo: por la marca, «Marca» si la exportación la trae,
+  o el modelo). Lo mismo para la cita y la venta de los leads, las ventas y las negociaciones por fecha.
 - **Negociaciones por semana** (`NEGOCIACIONES_SEMANA=…`, con `NEGOCIACIONES=`): de la exportación de negociaciones,
   cuántas se abrieron cada semana («Fecha Negociación») y cuántas vendidas se cerraron («Fecha de cierre»), por origen
   («Origen Negociación», agrupado como los leads), tipo y modelo, para `make walcu-negociaciones-cargar`. Con las

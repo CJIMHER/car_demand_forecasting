@@ -42,12 +42,13 @@ propio:
   # Otras exclusiones de scripts/walcu_agregar.py (sin mayúsculas ni tildes). Sin una lista, no se excluye nada por ella.
   # - consultas_generales: fuera el lead con esta misma persona en «Llamante» y en «Vendedor», en cualquier orden de
   #   nombre y apellidos. Si solo está en uno de los dos, el lead se queda.
-  # - sedes_excluidas: fuera el lead cuya sede u origen contiene uno de estos textos, y las negociaciones cuya sede o
-  #   equipo lo contiene (citas, ventas del lead y ventas por fecha de cierre).
-  # - ventas_marcas_excluidas: por tipo, marcas (una palabra) cuyas negociaciones vendidas no entran en las ventas por
-  #   fecha de cierre. Por la marca o el modelo; y, sea cual sea el tipo, por la sede o el equipo si no nombran la propia.
+  # - sedes_excluidas: fuera el LEAD cuya sede contiene uno de estos textos (nunca por la web de origen), salvo que tenga
+  #   una negociación de un Volkswagen en otra sede (de Avisa). Las negociaciones de estas sedes sí cuentan: cuenta toda
+  #   negociación de un Volkswagen, sea cual sea la sede; solo quedan fuera las de empresas_excluidas (Covey).
+  # - ventas_marcas_excluidas: por tipo, marcas (una palabra) de coches cuyas negociaciones no cuentan (ni para la cita y
+  #   la venta del lead ni en las negociaciones y ventas por fecha). Por la marca o el modelo.
   consultas_generales: [Ana Pellegrini]
-  sedes_excluidas: [Cartuja Motor, cartujamotor.com]
+  sedes_excluidas: [Cartuja Motor]
   ventas_marcas_excluidas:
     VN: [SEAT, Cupra, Škoda]
     VO: [SEAT, Cupra, Škoda]

@@ -235,13 +235,12 @@ def test_negociaciones_de_walcu_a_ventas_por_semana(tmp_path):
         encoding="utf-8")
     excluidos = tmp_path / "excluidos.txt"
     excluidos.write_text("Excluido Comercial\n", encoding="utf-8")
-    cfg = wa.cargar_config()
-    cfg["negociaciones"]["sedes_excluidas"] = ["otra marca"]
-    neg, avisos = wa.agregar_negociaciones(export, cfg, excluidos=wa.leer_excluidos(excluidos))
+    neg, avisos = wa.agregar_negociaciones(export, wa.cargar_config(), excluidos=wa.leer_excluidos(excluidos))
     contenido = neg.csv().decode()
+    # La de «Otra Marca SA» cuenta: toda negociación de la marca, sea cual sea la sede
     assert contenido == ("semana,tipo,modelo,ventas\n2026-11-02,VN,T-Roc,1\n2026-11-02,VO,Polo,1\n"
-                         "2026-11-09,VO,(sin modelo),1\n")
-    assert neg.cuentas["fuera_comercial"] == 1 and neg.cuentas["fuera_otra_sede"] == 1 and neg.cuentas["ventas"] == 3
+                         "2026-11-09,VN,Golf,1\n2026-11-09,VO,(sin modelo),1\n")
+    assert neg.cuentas["fuera_comercial"] == 1 and neg.cuentas["ventas"] == 4
     for personal in ("Juan", "600123456", "Ana", "Excluido"):
         assert personal not in contenido and personal not in neg.registro()
     wv.validar(neg.csv())                          # pasa la validación del servidor
@@ -399,8 +398,8 @@ def test_hacen_falta_5_coches_de_diferencia():
 
 
 def test_exclusiones_de_las_negociaciones_de_esta_instancia(tmp_path):
-    """config/walcu_export.yaml: fuera Covey Autocasión (todo lo que lleve «Covey»), Cupra Córdoba, SEAT Córdoba,
-    Avisa Škoda Badajoz y Cartuja Motor, por sede o por equipo; «Avisa Audi» cuenta (recibe leads de VW)."""
+    """Cuenta toda negociación de la marca, sea cual sea la sede (Avisa Audi, Cupra Córdoba, SEAT Córdoba, Škoda Badajoz,
+    Cartuja Motor…): solo quedan fuera las de Covey (empresa del grupo con su propio marketing), por sede o por equipo."""
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -413,5 +412,5 @@ def test_exclusiones_de_las_negociaciones_de_esta_instancia(tmp_path):
         f"Cerrada / Vendido;0{i % 5 + 1}/11/2026;Nuevo;Golf;{sede};{equipo}\n" for i, (sede, equipo) in enumerate(filas)),
         encoding="utf-8")
     neg, _ = wa.agregar_negociaciones(export)
-    fuera = sum(n for k, n in neg.cuentas.items() if k.startswith("fuera_") and not k.endswith("_vendidas"))
-    assert fuera == 7 and neg.cuentas["ventas"] == 3       # las dos de Avisa Audi y la de Sevilla
+    # Toda negociación de la marca cuenta, sea cual sea la sede: solo quedan fuera las dos de Covey
+    assert neg.cuentas["fuera_empresa"] == 2 and neg.cuentas["ventas"] == 8

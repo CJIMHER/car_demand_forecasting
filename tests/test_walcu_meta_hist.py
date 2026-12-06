@@ -757,7 +757,7 @@ def test_opcion_de_citas_en_la_configuracion(tmp_path, conc):
 
 # ---- exclusiones: consultas generales, sedes y negociaciones (nombres inventados)
 
-LEADS_EXCL = [   # (llamante, vendedor, sede, origen); se quedan los cinco marcados
+LEADS_EXCL = [   # (llamante, vendedor, sede, origen); se quedan los seis marcados
     ("Marta Núñez", "Marta Núñez", "Sevilla", "Facebook"), ("Núñez Marta", "MARTA NUNEZ", "Sevilla", "Facebook"),
     ("Marta  Nuñez", "Núñez, Marta", "Sevilla", "Facebook"),
     ("Marta Núñez", "Otra Persona", "Sevilla", "Facebook"),        # solo llamante: se queda
@@ -765,7 +765,8 @@ LEADS_EXCL = [   # (llamante, vendedor, sede, origen); se quedan los cinco marca
     ("Otra Persona", "Otra Persona", "Sevilla", "Facebook"),       # los dos, pero no está en la lista: se queda
     ("Marta Núñez Gil", "Marta Núñez", "Sevilla", "Facebook"),     # otra persona: se queda
     ("", "", "Sevilla", "Facebook"),                               # vacíos: se queda
-    ("", "", "CARTUJA  motor Sur", "Facebook"), ("", "", "Sevilla", "www.CartujaMotor.com"),
+    ("", "", "CARTUJA  motor Sur", "Facebook"),                   # sede excluida, sin negociación: fuera
+    ("", "", "Sevilla", "www.CartujaMotor.com"),                    # nunca por la web de origen: se queda
     ("", "", "Covey Sevilla", "Facebook")]
 
 
@@ -790,10 +791,10 @@ def _excl(tmp_path, monkeypatch, conc, formato="csv", quitar=()):
 def test_consultas_generales_y_sedes_excluidas(tmp_path, conc, capsys, wa, monkeypatch, formato):
     salida = tmp_path / "w.csv"
     assert wa.main([_excl(tmp_path, monkeypatch, conc, formato), str(salida)]) == 0
-    assert sum(int(f["leads"]) for f in _filas(salida.read_text()).values()) == 5
+    assert sum(int(f["leads"]) for f in _filas(salida.read_text()).values()) == 6
     registro = capsys.readouterr().out
     for texto in ("Leads leídos: 11;", "en llamante y vendedor (no cuentan): 3;", "su propio marketing (no cuentan): 1;",
-                  "por sede u origen (no cuentan): 2;"):
+                  "por la sede (no cuentan): 1, salvo 0"):
         assert texto in registro, texto
     for personal in ("Marta", "Núñez", "Persona", "Cliente", "Cartuja"):
         assert personal not in registro and personal not in salida.read_text()
@@ -806,35 +807,34 @@ def test_consultas_generales_sin_su_columna_no_escribe_nada(tmp_path, conc, caps
     assert columna in capsys.readouterr().err and not salida.exists()
 
 
-def test_negociaciones_de_sedes_excluidas_no_dan_cita_ni_venta(tmp_path, conc, capsys, wa):
+def test_negociaciones_de_cualquier_sede_cuentan_salvo_las_de_empresas_del_grupo(tmp_path, conc, capsys, wa):
     vendido = "En curso (Cerrada / Vendido)"
-    leads = [("A", "N1", "", vendido),       # solo Cartuja, aunque el lead diga negociación y vendido: nada
-             ("B", "N2", "", vendido),       # Covey vendida y una nuestra en curso: cita, sin venta
+    leads = [("A", "N1", "", vendido),       # solo Cartuja Motor, vendida: cuenta (cita y venta)
+             ("B", "N2", "", vendido),       # Covey vendida y una nuestra en curso: cita, sin venta (manda la nuestra)
              ("C", "", "", "En curso"),      # Cartuja y una nuestra vendida: cita y venta
              ("D", "N4", "", vendido),       # con su campo y sin negociación en la exportación: cita y venta
-             ("E", "", "", "En curso")]      # sede de otra marca, que no es de las excluidas: cita
+             ("E", "", "", "En curso")]      # sede de otra marca: cuenta (cita)
     negs = [("A", VENDIDA, "Cartuja Motor"), ("B", VENDIDA, "Covey"), ("B", "En curso", "Sevilla"),
             ("C", "En curso", "cartuja motor"), ("C", VENDIDA, "Sevilla"), ("E", "En curso", "SEAT Córdoba")]
     entrada, n = _citas(tmp_path, conc, leads=leads, negs=negs)
     salida, v = tmp_path / "w.csv", tmp_path / "v.csv"
     assert wa.main([entrada, str(salida), "--negociaciones", n, "--ventas", str(v)]) == 0
     f = next(iter(_filas(salida.read_text()).values()))
-    assert (f["leads"], f["citas"], f["ventas"]) == ("5", "4", "2")
-    assert v.read_text().splitlines()[1:] == ["2026-11-23,VN,Golf,1"]
+    assert (f["leads"], f["citas"], f["ventas"]) == ("5", "5", "3")
+    assert v.read_text().splitlines()[1:] == ["2026-11-23,VN,Golf,2"]      # la de Cartuja Motor y la de Sevilla
     registro = capsys.readouterr().out
-    assert "de sedes excluidas (no cuentan): 3; leads sin cita por tener solo de esas: 1, de ellos 1 con" in registro
-    for texto in ("empresas del grupo (propio.empresas_excluidas), por sede, equipo u origen: 1 (1 vendidas)",
-                  "sedes excluidas (propio.sedes_excluidas), por sede, equipo u origen: 2 (1 vendidas)",
-                  "sedes y equipos de negociaciones.sedes_excluidas: 1 (0 vendidas)"):
+    for texto in ("Negociaciones que no cuentan: de empresas del grupo 1, de coches de otra marca 0; leads sin cita por "
+                  "tener solo de esas: 0", "Negociaciones de la marca en sedes de propio.sedes_excluidas (cuentan): 2",
+                  "empresas del grupo (propio.empresas_excluidas), por sede, equipo u origen: 1 (1 vendidas)"):
         assert texto in registro, texto
 
 
 @pytest.mark.parametrize("cambios, cuenta", [
-    ({}, "ventas"), ({"sede": "Cartuja Motor"}, "fuera_sede"), ({"origen": "cartujamotor.com"}, "fuera_sede"),
-    ({"equipo": "Covey VO"}, "fuera_empresa"), ({"sede": "SEAT Córdoba"}, "fuera_otra_sede"),
+    ({}, "ventas"), ({"sede": "Cartuja Motor"}, "ventas"), ({"origen": "cartujamotor.com"}, "ventas"),
+    ({"equipo": "Covey VO"}, "fuera_empresa"), ({"sede": "SEAT Córdoba"}, "ventas"), ({"origen": "Web Covey"}, "fuera_empresa"),
     ({"marca": "SKODA"}, "fuera_marca_VN"), ({"marca": "Škoda", "tipo": "VO"}, "fuera_marca_VO"),
     ({"modelo": "SEAT Ibiza", "tipo": "Km0"}, "fuera_marca_VO"), ({"modelo": "Cupra Formentor"}, "fuera_marca_VN"),
-    ({"sede": "Avisa SEAT"}, "fuera_sede_marca"), ({"equipo": "Škoda VN"}, "fuera_sede_marca"),
+    ({"sede": "Avisa SEAT"}, "ventas"), ({"equipo": "Škoda VN"}, "ventas"), ({"sede": "Cupra Córdoba"}, "ventas"),
     ({"sede": "Volkswagen y Škoda Sevilla"}, "ventas"), ({"sede": "Avisa Audi"}, "ventas"),
     ({"marca": "Audi", "tipo": "VO"}, "ventas"), ({"modelo": "Seatbelt"}, "ventas")])
 def test_ventas_de_sedes_y_marcas_excluidas(wa, conc, cambios, cuenta):
@@ -849,13 +849,13 @@ def test_exclusiones_en_la_configuracion(tmp_path):
     import yaml
     from test_panel import FICTICIO
     c = cc.cargar()
-    assert len(c.consultas_generales) == 1 and c.sedes_excluidas == ("cartuja motor", "cartujamotor.com")
+    assert len(c.consultas_generales) == 1 and c.sedes_excluidas == ("cartuja motor",)
     assert c.marcas_excluidas_vn == c.marcas_excluidas_vo == ("seat", "cupra", "skoda")
     f = tmp_path / "c.yaml"
     f.write_text(FICTICIO, encoding="utf-8")
     c = cc.cargar(f)                                   # otro concesionario, sin listas: no excluye nada
     assert not c.consulta_general("", "") and not c.sede_excluida("Cartuja Motor")
-    assert not c.venta_de_otra_marca("VN", "SEAT", "Ibiza") and not c.sede_de_otra_marca("SEAT")
+    assert not c.venta_de_otra_marca("VN", "SEAT", "Ibiza")
     for clave, valor in (("consultas_generales", "Un Nombre"), ("consultas_generales", ["-"]), ("sedes_excluidas", [""]),
                          ("ventas_marcas_excluidas", ["SEAT"]), ("ventas_marcas_excluidas", {"VN": "SEAT"})):
         cfg = yaml.safe_load(FICTICIO)

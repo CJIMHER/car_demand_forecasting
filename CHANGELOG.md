@@ -9,6 +9,11 @@
   HMAC y sal aleatoria por ejecución) para darle su canal; las negociaciones de Recuperación, por «ID Origen Lead». El
   registro cuenta los leads y negociaciones de cada canal y las recuperaciones enlazadas y sin enlazar. El bloque de
   Google Ads dice «Webs del grupo».
+- **B. Sedes**: cuenta toda negociación de un coche de la marca, sea cual sea la sede; solo quedan fuera Covey
+  (`empresas_excluidas`) y los coches de otras marcas. Sustituye a la exclusión de negociaciones de Cartuja Motor y de
+  sedes de otras marcas (se quitan `negociaciones.sedes_excluidas` y `equipos_excluidos` de `config/walcu_export.yaml`).
+  Los leads ya no se excluyen por la web de origen; uno con sede Cartuja Motor queda fuera salvo que tenga una
+  negociación de la marca en otra sede.
 
 ## 2026-12-04 · Comparación anual por fechas y tipo del gasto de Meta (rama hito-1b-comparacion-anual)
 

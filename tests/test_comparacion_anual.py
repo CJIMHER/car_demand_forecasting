@@ -116,7 +116,8 @@ NEGS = [
     ["Pepe Ruiz", "600111225", "Cerrada / Vendido", "01/09/2026", "04/11/2026", "VO", "Golf", "Sevilla", "VO",
      "Google Ads"],
     ["Raro", "600111226", "En curso", "13/10/2026", "", "Nuevo", "Golf", "Sevilla", "VN", "Portal raro"],   # otros
-    # exclusiones: por origen (Cartuja Motor), por sede (Covey), por sede de otra marca y coche de otra marca
+    # Covey (empresa del grupo) y un coche de otra marca, fuera; la web de Cartuja Motor (Google Ads) y una sede de otra
+    # marca con un coche de la marca, dentro
     ["X1", "600111227", "Cerrada / Vendido", "13/10/2026", "06/11/2026", "Nuevo", "Golf", "Sevilla", "VN",
      "cartujamotor.com"],
     ["X2", "600111228", "En curso", "13/10/2026", "", "Nuevo", "Golf", "Covey Autocasión", "VN", "Facebook"],
@@ -142,18 +143,21 @@ def test_negociaciones_por_apertura_y_por_cierre_con_su_origen(tmp_path, capsys,
         "semana,fecha,origen,tipo,modelo,n",
         "2026-08-31,apertura,Google Ads,VO,Golf,1",
         "2026-10-12,apertura,Facebook,VN,Golf,1",
+        "2026-10-12,apertura,Facebook,VN,Ibiza,1",
         "2026-10-12,apertura,Facebook,VN,T-Roc,1",
+        "2026-10-12,apertura,cartujamotor.com,VN,Golf,1",
         "2026-10-12,apertura,otros,VN,Golf,1",
         "2026-10-12,apertura,volkswagen.avisa.es,VO,Polo,1",
+        "2026-11-02,cierre_vendida,Facebook,VN,Ibiza,1",
         "2026-11-02,cierre_vendida,Facebook,VN,T-Roc,1",
-        "2026-11-02,cierre_vendida,Google Ads,VO,Golf,1"]
-    # Las ventas por fecha de cierre, sin duplicar: las mismas dos
-    assert ventas.read_text().splitlines()[1:] == ["2026-11-02,VN,T-Roc,1", "2026-11-02,VO,Golf,1"]
+        "2026-11-02,cierre_vendida,Google Ads,VO,Golf,1",
+        "2026-11-02,cierre_vendida,cartujamotor.com,VN,Golf,1"]
+    # Las ventas por fecha de cierre, sin duplicar: las mismas cuatro
+    assert ventas.read_text().splitlines()[1:] == ["2026-11-02,VN,Golf,1", "2026-11-02,VN,Ibiza,1",
+                                                   "2026-11-02,VN,T-Roc,1", "2026-11-02,VO,Golf,1"]
     registro = capsys.readouterr().out
     for t in ("Negociaciones leídas: 9, 4 vendidas.", "por sede, equipo u origen: 1 (0 vendidas)",
-              "sedes excluidas (propio.sedes_excluidas), por sede, equipo u origen: 1 (1 vendidas)",
-              "sede o equipo de otra marca (propio.ventas_marcas_excluidas): 1 (1 vendidas)",
-              "coche de otra marca, VN: 1 (0 vendidas)", "abiertas que cuentan: 5",
+              "coche de otra marca, VN: 1 (0 vendidas)", "abiertas que cuentan: 7",
               "make walcu-negociaciones-cargar FICHERO="):
         assert t in registro, t
     for personal in ("Ana", "600111222", "Pérez", "X1"):

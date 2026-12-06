@@ -82,7 +82,7 @@ class Concesionario:
     pausas: tuple[Pausa, ...] = ()
     # Orígenes de Walcu que cuentan como Google Ads, y si la web con etiqueta UTM de Meta pasa a Meta (google_ads)
     gads_origenes: tuple[str, ...] = ()
-    gads_patrones: tuple[str, ...] = ()         # «*.grupoavisa.com»
+    gads_patrones: tuple[str, ...] = ()         # «*.<dominio del grupo>»: cualquier subdominio
     gads_meta_a_meta: bool = False
     # Cita: True, la negociación con presupuesto por teléfono como última actividad no cuenta; False, sí
     cita_excluye_telefono: bool = True
@@ -122,12 +122,6 @@ class Concesionario:
     def venta_de_otra_marca(self, tipo: str, marca: str | None, modelo: str | None) -> bool:
         marcas = {"VN": self.marcas_excluidas_vn, "VO": self.marcas_excluidas_vo}.get(tipo, ())
         return any(p in marcas for t in (marca, modelo) for p in _PALABRA.findall(_plegar(t)))
-
-    def sede_de_otra_marca(self, texto: str | None) -> bool:
-        """La sede o el equipo nombra una marca excluida y no la propia."""
-        t = set(_PALABRA.findall(_plegar(texto)))
-        return bool(t & {*self.marcas_excluidas_vn, *self.marcas_excluidas_vo}) and \
-            not set(_PALABRA.findall(_plegar(self.marca))) <= t
 
     def otra_marca(self, campana: str | None) -> bool:
         """La campaña es de otra marca del grupo (prefijos_excluidos o palabras_excluidas)."""
