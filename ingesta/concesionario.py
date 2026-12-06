@@ -7,6 +7,7 @@ La ruta del fichero se puede cambiar con CDF_CONCESIONARIO.
 
 from __future__ import annotations
 
+import fnmatch
 import os
 import re
 from dataclasses import dataclass
@@ -81,6 +82,7 @@ class Concesionario:
     pausas: tuple[Pausa, ...] = ()
     # Orígenes de Walcu que cuentan como Google Ads, y si la web con etiqueta UTM de Meta pasa a Meta (google_ads)
     gads_origenes: tuple[str, ...] = ()
+    gads_patrones: tuple[str, ...] = ()         # «*.grupoavisa.com»
     gads_meta_a_meta: bool = False
     # Cita: True, la negociación con presupuesto por teléfono como última actividad no cuenta; False, sí
     cita_excluye_telefono: bool = True
@@ -98,6 +100,15 @@ class Concesionario:
         """El texto (sede, equipo, origen o nombre de campaña) contiene una de empresas_excluidas."""
         t = _plegar(texto)
         return bool(t) and any(e in t for e in self.empresas_excluidas)
+
+    @property
+    def hay_google_ads(self) -> bool:
+        return bool(self.gads_origenes or self.gads_patrones)
+
+    def es_google_ads(self, origen: str | None) -> bool:
+        """El origen de Walcu es de Google Ads: una web del grupo o «Google Ads» (google_ads.origenes y patrones)."""
+        o = _plegar(origen)
+        return bool(o) and (o in self.gads_origenes or any(fnmatch.fnmatchcase(o, p) for p in self.gads_patrones))
 
     def consulta_general(self, llamante: str | None, vendedor: str | None) -> bool:
         """La misma persona de consultas_generales está en los dos campos."""
@@ -253,11 +264,13 @@ def _exclusiones_walcu(propio: dict) -> dict:
 def _google_ads(cfg: dict) -> dict:
     g = cfg.get("google_ads") or {}
     origenes = (g.get("origenes") or []) if isinstance(g, dict) else None
+    patrones = (g.get("patrones") or []) if isinstance(g, dict) else None
     a_meta = g.get("web_etiquetada_meta_a_meta", False) if isinstance(g, dict) else None
-    if not isinstance(origenes, list) or not isinstance(a_meta, bool):
-        raise ErrorConfiguracion("config/concesionario.yaml: google_ads lleva «origenes» (lista) y "
+    if not isinstance(origenes, list) or not isinstance(patrones, list) or not isinstance(a_meta, bool):
+        raise ErrorConfiguracion("config/concesionario.yaml: google_ads lleva «origenes» y «patrones» (listas) y "
                                  "«web_etiquetada_meta_a_meta» (true o false)")
     return {"gads_origenes": tuple(dict.fromkeys(_plegar(o) for o in origenes if _plegar(o))),
+            "gads_patrones": tuple(dict.fromkeys(_plegar(p) for p in patrones if _plegar(p))),
             "gads_meta_a_meta": a_meta}
 
 

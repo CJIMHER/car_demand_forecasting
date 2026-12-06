@@ -76,10 +76,17 @@ fuentes_en_pausa:
 # Tras cambiarla hay que volver a generar y cargar los CSV de Walcu (infra/deploy.md, 7.22).
 cita_excluye_presupuesto_telefono: false
 
-# Google Ads (regla del responsable de marketing): los leads, citas y ventas de Walcu de estos orígenes cuentan como
-# de Google Ads. Sin esta sección, el bloque de Google Ads no atribuye nada. Tras cambiarla: make referencias-gads.
+# Google Ads (regla del responsable de marketing): los leads, citas, negociaciones y ventas de Walcu que entran por
+# cualquier web del grupo o por el origen «Google Ads» cuentan como de Google Ads (quien entra por otra web del grupo y
+# acaba comprando un Volkswagen en el concesionario, también). Sin esta sección, el bloque de Google Ads no atribuye
+# nada. Tras cambiarla: make referencias-gads (y, en el Mac, volver a agregar Walcu: los orígenes que no son de ningún
+# canal se escriben como «otros»).
+# - origenes: el origen exacto (sin mayúsculas ni tildes);
+# - patrones: «*» es cualquier texto («*.grupoavisa.com»: cualquier subdominio).
 google_ads:
-  origenes: [volkswagen.avisa.es, Google Ads]
+  origenes: [Google Ads, volkswagen.avisa.es, audi.avisa.es, skoda.avisa.es, www.hispalauto.com, hispalauto.com,
+             www.cartujamotor.com, cartujamotor.com, www.grupoavisa.com, grupoavisa.com]
+  patrones: ["*.grupoavisa.com", "*.websparksite-es.dealerk.com"]
   # true: los leads de la web con etiqueta UTM de Meta pasan a Meta (a sus referencias por año; nunca a la previsión)
   web_etiquetada_meta_a_meta: false
 

@@ -241,7 +241,7 @@ def test_con_la_opcion_la_web_con_etiqueta_de_meta_pasa_a_meta(pg):
 
 
 def test_configuracion_de_la_atribucion(tmp_path):
-    assert cc.cargar().gads_origenes == ("volkswagen.avisa.es", "google ads")
+    assert {"volkswagen.avisa.es", "google ads"} <= set(cc.cargar().gads_origenes)      # y las demás webs del grupo
     f = tmp_path / "c.yaml"
     f.write_text(FICTICIO, encoding="utf-8")
     assert cc.cargar(f).gads_origenes == ()                             # otro concesionario: nada por defecto
@@ -352,7 +352,7 @@ def test_panel_con_google_ads_real_y_sin_ejemplo(pg, panel_url, personas):  # no
         origen, b = bloques(html)["google_ads"]
         assert origen == "real" and ETIQUETA not in b, rol
         assert "Google Ads: sep–nov 2026" in b and "Últimos 3 meses completos" in b
-        assert b.index("Toda la web cuenta como Google Ads") < b.index("Inversión según las facturas del proveedor")
+        assert b.index("Webs del grupo: todo lo que entra por cualquier web del grupo") < b.index("Inversión según las facturas del proveedor")
         fila = re.search(r'<tr data-tipo="VN">(.*?)</tr>', b, re.S).group(1)
         # 8.000 € y 13 semanas: 130 leads, 26 citas, 13 ventas
         assert ">8.000 €<" in fila and ">130<" in fila and ">62 €<" in fila and fila.count("provisional</span>") == 4

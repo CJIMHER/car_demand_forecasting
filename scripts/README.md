@@ -51,6 +51,14 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   cuántas se abrieron cada semana («Fecha Negociación») y cuántas vendidas se cerraron («Fecha de cierre»), por origen
   («Origen Negociación», agrupado como los leads), tipo y modelo, para `make walcu-negociaciones-cargar`. Con las
   mismas exclusiones que las ventas; el registro cuenta lo que quita cada una. Sin esas dos columnas, no escribe nada.
+- **Canal** (lo atribuye el servidor por el origen): Meta, el origen Facebook; Google Ads, cualquier web del grupo
+  (`google_ads.origenes` y `patrones` de `config/concesionario.yaml`), que se escribe tal cual, en minúsculas, y el origen
+  «Google Ads»; el resto, otros. El registro dice cuántos leads y negociaciones van a cada canal.
+- **Recuperación** (`recuperacion` de `config/walcu_export.yaml`): el lead cuenta por el canal por el que entró el cliente
+  la primera vez: toma origen y campaña de su primer lead anterior con el mismo «ID de Registro» que no sea de
+  Recuperación. El identificador se seudonimiza al leerlo (HMAC con una sal aleatoria de cada ejecución) y nunca se
+  escribe ni se muestra. Sin lead anterior, se queda en Recuperación. Las negociaciones de Recuperación toman el canal
+  de su lead («ID Origen Lead»), si se agrega a la vez la exportación de leads.
 - **Otras marcas**: los leads de campañas de otras marcas del grupo se descartan, se cuentan y se avisa.
   Listas en `config/concesionario.yaml`: `propio.prefijos_excluidos` (primera palabra seguida de su etiqueta
   entre corchetes: «AU [VN] …») y `propio.palabras_excluidas` (palabra entera en cualquier posición: «EXT SK

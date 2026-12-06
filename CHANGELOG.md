@@ -1,5 +1,15 @@
 # Cambios
 
+## 2026-12-06 · Canales, sedes, reintentos de Meta y pestañas (rama hito-1b-canales-pestanas)
+
+- **A. Atribución por canal**: Google Ads son todas las webs del grupo (`google_ads.origenes` y `patrones` de
+  `config/concesionario.yaml`: también cualquier subdominio de grupoavisa.com y las variantes de dealerk.com) y «Google
+  Ads»; Meta, Facebook; el resto, otros. `make walcu-agregar` escribe esas webs con su nombre (antes, «otros») y enlaza
+  cada lead de Recuperación con el primer lead anterior del mismo cliente («ID de Registro», seudonimizado en memoria con
+  HMAC y sal aleatoria por ejecución) para darle su canal; las negociaciones de Recuperación, por «ID Origen Lead». El
+  registro cuenta los leads y negociaciones de cada canal y las recuperaciones enlazadas y sin enlazar. El bloque de
+  Google Ads dice «Webs del grupo».
+
 ## 2026-12-04 · Comparación anual por fechas y tipo del gasto de Meta (rama hito-1b-comparacion-anual)
 
 - **Tipo del gasto de Meta por el nombre** (`tipo_gasto` de `config/campanas.yaml`): [VN]/[VO], VN o VO al principio o

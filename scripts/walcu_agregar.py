@@ -71,8 +71,11 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import hmac
 import io
 import re
+import secrets
 import sys
 import zipfile
 from collections import Counter, defaultdict
@@ -87,6 +90,7 @@ if str(RAIZ) not in sys.path:
 import yaml  # noqa: E402
 
 from ingesta import concesionario as cc  # noqa: E402
+from ingesta import referencias_meta as ref  # noqa: E402
 from ingesta import walcu  # noqa: E402
 from ingesta import walcu_etiqueta  # noqa: E402
 from ingesta.campanas import ETIQUETA, plegar  # noqa: E402
@@ -294,11 +298,27 @@ def mapa_origenes(cfg: dict, conc: cc.Concesionario) -> dict[str, str]:
     return origenes
 
 
+def origen_escrito(valor, origenes: dict[str, str], conc: cc.Concesionario) -> str:
+    """Nombre con que se escribe el origen: el de config/walcu_export.yaml (origenes) o la web propia; una web del grupo
+    (google_ads.origenes y patrones), tal cual, en minúsculas, para que el servidor la atribuya a Google Ads; si no,
+    «otros»."""
+    p = plegar(valor)
+    if p in origenes:
+        return origenes[p]
+    return p if conc.es_google_ads(p) else OTROS
+
+
 class Agregador:
     def __init__(self, cfg: dict, conc: cc.Concesionario, excluidos: frozenset[str] = frozenset(),
                  enlace: Enlace | None = None):
         self.enlace = enlace
         self.ids_vistos: set[str] = set()
+        self.cruce = ref.cargar()                     # canal: Meta (origenes_meta), Google Ads u otros
+        self.recuperacion = {plegar(x) for x in (cfg.get("recuperacion") or {}).get("origenes") or [] if plegar(x)}
+        self._sal = secrets.token_bytes(32)           # por ejecución: la clave del cliente no sirve fuera de ella
+        self.con_cliente = False                      # la exportación trae el identificador del cliente
+        self.origen_por_lead: dict[str, str] = {}     # identificador del lead → origen (el original si se recuperó)
+        self.canales: Counter = Counter()
         self.conc = conc
         self.cercanas = conc.zona_cercana
         self.excluidos = excluidos
@@ -424,7 +444,15 @@ class Agregador:
         if d is None:
             self.cuentas["sin_fecha"] += 1
             return
-        origen = self.origenes.get(plegar(lead["origen"]), OTROS)
+        origen = origen_escrito(lead["origen"], self.origenes, self.conc)
+        canal = self.cruce.canal(origen, self.conc)
+        self.canales[canal] += 1
+        if canal == "google_ads" and origen not in (self.conc.web, "Google Ads"):
+            self.canales["otras_webs"] += 1
+        if lead.get("_recuperacion"):
+            self.cuentas[f"recuperacion_{lead['_recuperacion']}"] += 1
+            if lead["_recuperacion"] == "enlazada":
+                self.cuentas[f"recuperacion_a_{canal}"] += 1
         campana = re.sub(r"\s+", " ", str(lead["campana"] or "")).strip() or SIN_CAMPANA
         if SOLO_ID.fullmatch(campana):
             campana = ID_META
@@ -457,6 +485,45 @@ class Agregador:
         self.tipos_vistos[tipo_crudo or "(vacío)"] += 1
         if motivo:
             self.motivos[motivo] += 1
+
+    def clave_cliente(self, valor) -> str | None:
+        """Clave seudonimizada del cliente (HMAC-SHA256 con la sal de esta ejecución). Solo en memoria: nunca se escribe."""
+        v = re.sub(r"\.0+$", "", str(valor or "").strip()).casefold()
+        return hmac.new(self._sal, v.encode("utf-8"), hashlib.sha256).hexdigest() if v else None
+
+    def recuperar(self, leads: list[dict]) -> None:
+        """Un lead de Recuperación (recuperacion.origenes) cuenta por el canal por el que entró el cliente la primera vez:
+        toma origen y campaña del primer lead anterior del mismo cliente que no es de Recuperación. Sin lead anterior, se
+        queda en Recuperación. Quita la clave del cliente de cada lead al terminar."""
+        previos: dict[str, list] = defaultdict(list)
+        for lead in leads:
+            d = fecha(lead["fecha"])
+            if lead.get("_cliente") and d and plegar(lead["origen"]) not in self.recuperacion:
+                previos[lead["_cliente"]].append((d, lead["origen"], lead["campana"]))
+        for lista in previos.values():
+            lista.sort(key=lambda x: x[0])
+        for lead in leads:
+            if plegar(lead["origen"]) in self.recuperacion:
+                d, k = fecha(lead["fecha"]), lead.get("_cliente")
+                antes = [p for p in previos.get(k, []) if d is None or p[0] <= d] if k else []
+                if antes:
+                    lead["origen"], lead["campana"] = antes[0][1], antes[0][2]
+                lead["_recuperacion"] = "enlazada" if antes else ("sin_anterior" if k else "sin_cliente")
+            lead.pop("_cliente", None)
+            if i := identificador(lead.get("id")):
+                self.origen_por_lead[i] = str(lead["origen"] or "")
+
+    def _registro_canales(self) -> str:
+        c, k = self.cuentas, self.canales
+        rec = sum(c[f"recuperacion_{x}"] for x in ("enlazada", "sin_anterior", "sin_cliente"))
+        texto = (f"Canal de los leads que cuentan: Meta {k['meta']}, Google Ads {k['google_ads']} (de ellos, de otras webs "
+                 f"del grupo: {k['otras_webs']}), otros {k['otros']}. Recuperación: {rec} leads; enlazados con un lead "
+                 f"anterior del mismo cliente: {c['recuperacion_enlazada']} (a Meta {c['recuperacion_a_meta']}, a Google "
+                 f"Ads {c['recuperacion_a_google_ads']}, a otros {c['recuperacion_a_otros']}); sin enlazar: "
+                 f"{c['recuperacion_sin_anterior'] + c['recuperacion_sin_cliente']} (se quedan en otros).")
+        if self.recuperacion and not self.con_cliente:
+            texto += " ¡Aviso! La exportación no trae el identificador del cliente (columnas.cliente): no se enlaza ninguna."
+        return texto
 
     def csv(self) -> bytes:
         salida = io.StringIO()
@@ -521,6 +588,7 @@ class Agregador:
             f"campañas omitidas por parecer un dato personal: {c['campanas_omitidas']}.",
             f"Leads de la web con fuente de Meta y medio de Google Ads (cuentan como meta): VN "
             f"{c['meta_con_medio_de_google_VN']}, VO {c['meta_con_medio_de_google_VO']}.",
+            self._registro_canales(),
             self._registro_citas(),
             f"Estados: {lista(self.estados, 1)}",
             f"Tipos de vehículo: {lista(self.tipos_vistos, 1)}",
@@ -551,6 +619,10 @@ class Negociaciones:
         self.equipos = [plegar(x) for x in n.get("equipos_excluidos") or [] if plegar(x)]
         self.modelos = sorted({m for m in (*conc.modelos_vn, *conc.modelos_vo)}, key=lambda m: -len(m))
         self.origenes = mapa_origenes(cfg, conc)
+        self.recuperacion = {plegar(x) for x in (cfg.get("recuperacion") or {}).get("origenes") or [] if plegar(x)}
+        self.origen_lead: dict[str, str] = {}    # identificador del lead → su origen (de la exportación de leads)
+        self.cruce = ref.cargar()
+        self.canales: Counter = Counter()
         self.filas: Counter = Counter()          # (semana de la venta, tipo, modelo) → ventas
         self.semana: Counter = Counter()         # (semana, apertura | cierre_vendida, origen, tipo, modelo) → n
         self.cuentas: Counter = Counter()
@@ -620,7 +692,14 @@ class Negociaciones:
             self.cuentas[f"fuera_{motivo}_vendidas"] += vendida
             return
         modelo = self.modelo(neg.get("modelo"))
-        origen = self.origenes.get(plegar(neg.get("origen")), OTROS)
+        origen_crudo = neg.get("origen")
+        if plegar(origen_crudo) in self.recuperacion:      # el canal del lead del que sale («ID Origen Lead»)
+            original = self.origen_lead.get(identificador(neg.get("lead")))
+            enlazada = bool(original) and plegar(original) not in self.recuperacion
+            self.cuentas["recuperacion_enlazada" if enlazada else "recuperacion_sin_enlazar"] += 1
+            origen_crudo = original if enlazada else origen_crudo
+        origen = origen_escrito(origen_crudo, self.origenes, self.conc)
+        self.canales[self.cruce.canal(origen, self.conc)] += 1
         if "fecha_apertura" in neg:
             d = fecha(neg.get("fecha_apertura") or "")
             if d is None:
@@ -665,7 +744,11 @@ class Negociaciones:
         quitadas = "; ".join(f"{t}: {c[f'fuera_{m}']} ({c[f'fuera_{m}_vendidas']} vendidas)" for m, t in motivos)
         abiertas = (f"; abiertas que cuentan: {c['abiertas']} (sin fecha de apertura: {c['sin_fecha_apertura']})"
                     if c["abiertas"] or c["sin_fecha_apertura"] else "")
-        return (f"Negociaciones leídas: {c['leidas']}, {c['ventas_leidas']} vendidas. Quitadas: {quitadas}."
+        k = self.canales
+        canales = (f"\nCanal de las negociaciones que cuentan: Meta {k['meta']}, Google Ads {k['google_ads']}, otros "
+                   f"{k['otros']}. De Recuperación: {c['recuperacion_enlazada']} con el canal de su lead original, "
+                   f"{c['recuperacion_sin_enlazar']} sin enlazar." if sum(k.values()) else "")
+        return (f"Negociaciones leídas: {c['leidas']}, {c['ventas_leidas']} vendidas. Quitadas: {quitadas}.{canales}"
                 f"\nVendidas sin fecha de cierre: {c['sin_fecha']}; ventas que cuentan: {c['ventas']}{abiertas}."
                 f"\nTipo negociación: {tipos or '—'}")
 
@@ -675,13 +758,17 @@ def lunes(d: date) -> str:
 
 
 def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | None = None,
-                          excluidos: frozenset[str] = frozenset(), por_semana: bool = False
-                          ) -> tuple[Negociaciones, list[str]]:
+                          excluidos: frozenset[str] = frozenset(), por_semana: bool = False,
+                          origen_lead: dict[str, str] | None = None) -> tuple[Negociaciones, list[str]]:
     """`por_semana`: hace falta la fecha y el origen de la negociación (para walcu_negociaciones_semana)."""
     cfg = cfg or cargar_config()
     neg = Negociaciones(cfg, conc or cc.cargar(), excluidos)
+    neg.origen_lead = origen_lead or {}
     columnas = dict(cfg["negociaciones"]["columnas"])
     opcionales = frozenset(cfg["negociaciones"].get("opcionales") or [])
+    if neg.origen_lead:                         # para dar a Recuperación el canal de su lead original
+        columnas["lead"] = cfg["negociaciones"]["columna_lead"]
+        opcionales |= {"lead"}
     if por_semana:
         opcionales -= {"fecha_apertura", "origen"}
     if not excluidos:
@@ -716,7 +803,15 @@ def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | Non
         columnas.pop("llamante", None)           # sin consultas generales, quién llama no se lee
         if not excluidos:
             columnas.pop("comercial", None)      # sin excluidos, la columna del comercial no se lee
+    if not ag.recuperacion:
+        columnas.pop("cliente", None)            # sin Recuperación que enlazar, el cliente no se lee
+    leads = []
     for lead in leer(entrada, columnas, frozenset(cfg.get("opcionales") or [])):
+        ag.con_cliente = ag.con_cliente or "cliente" in lead
+        lead["_cliente"] = ag.clave_cliente(lead.pop("cliente", None))      # el identificador en claro no se guarda
+        leads.append(lead)
+    ag.recuperar(leads)
+    for lead in leads:
         ag.anadir(lead)
     if enlace and not (ag.ids_vistos & (set(enlace.leads) | enlace.con_excluida)):
         raise ErrorExportacion("ninguna negociación casa con un lead: revisa columnas.id y negociaciones.columna_lead de "
@@ -749,7 +844,7 @@ def main(argv=None) -> int:
         etiquetas = ag.csv_etiquetas()
         if etiquetas is not None:
             walcu_etiqueta.validar(etiquetas)
-        ventas = _preparar_ventas(args) if args.ventas or args.semana else None
+        ventas = _preparar_ventas(args, ag.origen_por_lead) if args.ventas or args.semana else None
     except (ErrorExportacion, walcu.ErrorWalcu, OSError, zipfile.BadZipFile, KeyError) as exc:
         print(f"No se ha escrito nada: {type(exc).__name__ if isinstance(exc, KeyError) else exc}", file=sys.stderr)
         return 1
@@ -774,12 +869,12 @@ def main(argv=None) -> int:
     return 0
 
 
-def _preparar_ventas(args):
+def _preparar_ventas(args, origen_lead: dict[str, str] | None = None):
     """La exportación de negociaciones, agregada y validada como en el servidor: (neg, avisos, [(ruta, contenido,
     cómo se carga)])."""
     from ingesta import walcu_negociaciones, walcu_ventas
     neg, avisos = agregar_negociaciones(args.negociaciones, excluidos=leer_excluidos(args.excluidos),
-                                        por_semana=bool(args.semana))
+                                        por_semana=bool(args.semana), origen_lead=origen_lead)
     salidas = []
     if args.ventas:
         v = walcu_ventas.validar(neg.csv())

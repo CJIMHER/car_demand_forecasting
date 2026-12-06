@@ -1,7 +1,7 @@
 """Google Ads: atribución, inversión por mes y tablas del panel (make referencias-gads).
 
-Atribución (regla del responsable de marketing): cuentan como Google Ads todos los leads, citas y ventas de Walcu de
-los orígenes de google_ads.origenes (config/concesionario.yaml): la web de la marca y «Google Ads». Con
+Atribución (regla del responsable de marketing): cuentan como Google Ads todos los leads, citas y ventas de Walcu que
+entran por cualquier web del grupo o por «Google Ads» (google_ads.origenes y patrones de config/concesionario.yaml). Con
 web_etiquetada_meta_a_meta, los de la web con etiqueta UTM de Meta pasan a las referencias de Meta
 (ingesta/referencias_meta.py). Cuántos son sale del reparto por etiqueta de su semana y tipo
 (walcu_web_etiqueta_semana) aplicado al total de walcu_campana_semana: los recuentos por etiqueta vienen de otra
@@ -114,7 +114,7 @@ def _walcu(pg: psycopg.Connection, conc: cc.Concesionario) -> tuple[dict[Clave, 
     for s, origen, camp, t, *v in pg.execute(f"SELECT semana, origen, campana, tipo, {', '.join(CAMPOS)} "
                                              "FROM walcu_campana_semana_vigente"):
         o = plegar(origen)
-        if o not in conc.gads_origenes or conc.otra_marca(camp) or conc.otra_empresa(camp):
+        if not conc.es_google_ads(origen) or conc.otra_marca(camp) or conc.otra_empresa(camp):
             continue
         d = (web if o == plegar(conc.web) else resto)[(s, t)]
         for k, n in zip(CAMPOS, v):
@@ -190,7 +190,7 @@ def actualizar(pg: psycopg.Connection, conc: cc.Concesionario | None = None, cfg
     filas, por_etiqueta = [], []
     carga_w, carga_e = cargadas(pg), cargadas(pg, "walcu_web_etiqueta_semana_vigente")
     inv = inversion(pg)
-    if conc.gads_origenes and carga_w and inv:
+    if conc.hay_google_ads and carga_w and inv:
         leads = leads_semana(pg, conc)
         ultimo, mes = max(m for m, _ in inv), min(mes_de(min(carga_w)), min(m for m, _ in inv))
         while mes <= ultimo:
@@ -205,7 +205,7 @@ def actualizar(pg: psycopg.Connection, conc: cc.Concesionario | None = None, cfg
                                   all(cruce.completas(s, carga_w[s])[0] for s in con),
                                   all(cruce.completas(s, carga_w[s])[1] for s in con), madura))
             mes = siguiente(mes)
-    if conc.gads_origenes:
+    if conc.hay_google_ads:
         sumas: dict[tuple, dict] = defaultdict(lambda: dict.fromkeys(CAMPOS, 0))
         abiertas: set[Clave] = set()
         for (s, t), etiquetas in etiquetas_semana(pg).items():

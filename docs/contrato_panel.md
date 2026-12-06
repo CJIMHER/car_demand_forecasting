@@ -560,8 +560,9 @@ Walcu, de negociaciones, de etiquetas y de facturas, descargas de Meta y GA4, `m
 - **Tipo del gasto de Meta**: el del nombre de la campaña (`tipo_gasto` de `config/campanas.yaml`); si no lo dice, en
   proporción a sus leads de Walcu de VN y VO en todas sus semanas; sin leads, `sin_asignar`. Posventa, otras marcas y
   empresas del grupo, fuera.
-- **Canales**: Meta, los orígenes de `origenes_meta` (`config/campanas_walcu.yaml`); Google Ads, `google_ads.origenes`
-  (`config/concesionario.yaml`).
+- **Canales**: Meta, los orígenes de `origenes_meta` (`config/campanas_walcu.yaml`); Google Ads, todas las webs del grupo y
+  «Google Ads» (`google_ads.origenes` y `patrones` de `config/concesionario.yaml`); el resto, en ninguno. Recuperación
+  llega ya con el canal de su lead original (`scripts/walcu_agregar.py`).
 - **Cifras de Marketing**: por tipo y canal, gasto, leads, negociaciones abiertas, ventas cerradas y € por lead, por
   negociación y por venta; el gasto sin asignar, a la vista. **Dirección**: el coste por venta del año en curso.
 
@@ -572,8 +573,8 @@ Meta y GA4 y con `make referencias-gads`. `dia`: el último día de carga de Wal
 
 - **panel_gads_mes**. Grano: mes completo × tipo (VN, VO). Cada semana va al mes de su jueves. Completo: todas sus semanas
   cargadas y terminadas, y no posterior a la última factura. `inversion_cents` (por mes de factura, sin IVA),
-  `fuente_inversion` (`facturas`; `gasto_real`, preparado), `leads`, `citas`, `ventas`, `num_inexistente` (Walcu, orígenes
-  de `google_ads.origenes` de `config/concesionario.yaml`, por semana del lead), `citas_completas`, `ventas_completas`
+  `fuente_inversion` (`facturas`; `gasto_real`, preparado), `leads`, `citas`, `ventas`, `num_inexistente` (Walcu, webs del
+  grupo y «Google Ads»: `google_ads.origenes` y `patrones` de `config/concesionario.yaml`, por semana del lead), `citas_completas`, `ventas_completas`
   (cohorte de `config/campanas_walcu.yaml`) y `madura` (`semanas_maduracion` de `config/google_ads.yaml`).
 - **panel_gads_etiqueta**. Grano: trimestre × tipo × etiqueta UTM de los leads de la web (`google_ads`, `meta`,
   `sin_etiqueta`, `otros`). `leads`, `citas`, `ventas`, `num_inexistente`, `citas_completas`. Sale de otra agregación que

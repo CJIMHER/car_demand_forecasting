@@ -40,7 +40,7 @@ def _periodo(meses: list[date]) -> str:
 
 
 def _regla(conc: Concesionario) -> str:
-    return ("Toda la web cuenta como Google Ads"
+    return ("Webs del grupo: todo lo que entra por cualquier web del grupo o por «Google Ads» cuenta como Google Ads"
             + (", salvo la que llega con etiqueta de Meta" if conc.gads_meta_a_meta else ""))
 
 

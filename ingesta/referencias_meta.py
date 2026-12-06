@@ -102,6 +102,12 @@ class Cruce:
         o = cmp.plegar(origen)
         return o in self.origenes_meta and o not in self.excluidos
 
+    def canal(self, origen: str | None, conc: cc.Concesionario) -> str:
+        """meta (origenes_meta), google_ads (webs del grupo y «Google Ads»: Concesionario.es_google_ads) u otros."""
+        if self.es_meta(origen or ""):
+            return "meta"
+        return "google_ads" if conc.es_google_ads(origen) else "otros"
+
 
 def ruta() -> Path:
     return Path(os.environ.get("CDF_CAMPANAS_WALCU", RAIZ / "config" / "campanas_walcu.yaml"))

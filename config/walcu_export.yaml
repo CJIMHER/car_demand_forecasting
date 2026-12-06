@@ -31,6 +31,9 @@ columnas:
   utm_campaign: UTM Campaign
   # Solo se lee si hay comerciales excluidos (fichero local, fuera del repositorio) o consultas_generales: nunca se escribe
   comercial: Vendedor
+  # Identificador del cliente en Walcu: solo para enlazar un lead de Recuperación con el lead anterior del mismo cliente.
+  # Se seudonimiza al leerlo (HMAC con una sal aleatoria de cada ejecución) y nunca se escribe ni se muestra
+  cliente: ID de Registro
   # Solo se lee si hay consultas_generales (config/concesionario.yaml), para compararlo con el vendedor. Nunca se escribe
   llamante: Llamante
 
@@ -64,16 +67,24 @@ tipos:
 tipo_por_defecto: VN
 
 # Orígenes que se conservan con su nombre (alias → nombre). La web propia sale de config/concesionario.yaml
-# (propio.web). Los demás van a «otros».
+# (propio.web); las demás webs del grupo (google_ads.origenes y patrones) se escriben tal cual, en minúsculas, y el
+# servidor las cuenta como Google Ads. Los demás van a «otros».
 origenes:
   Facebook: [facebook, instagram, "facebook lead ads", meta]
   AiVORA: [aivora]
   Carwow: [carwow]
   Coches.net: [coches.net, cochesnet]
   Google Ads: [google ads, google, adwords]
+  Recuperación: [recuperacion]
 
 # Columnas que pueden faltar en la exportación
-opcionales: [utm_source, utm_medium, utm_campaign]
+opcionales: [utm_source, utm_medium, utm_campaign, cliente]
+
+# Recuperación: un lead que fracasó y se volvió a asignar. Cuenta por el canal por el que entró el cliente la primera
+# vez: toma el origen y la campaña de su primer lead anterior (mismo «ID de Registro») que no sea de Recuperación. Sin
+# lead anterior, se queda en Recuperación (canal otros). Las negociaciones de Recuperación, por su «ID Origen Lead».
+recuperacion:
+  origenes: [Recuperación]
 
 # Etiqueta UTM de cada lead de la web (propio.web), sin distinguir mayúsculas. La fuente manda sobre el medio:
 # primero, la regla cuya fuente (igual) casa; si ninguna, la primera cuyo medio (igual) o parte del medio casa. Sin UTM

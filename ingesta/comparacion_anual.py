@@ -16,7 +16,7 @@ Canales y tipos:
   marcas, empresas del grupo y posventa (propio.palabras_excluidas), fuera. Leads y negociaciones de los orígenes de
   origenes_meta (config/campanas_walcu.yaml: Facebook).
 - Google Ads: facturas por mes de factura (o el gasto real cuando lo haya; ingesta/gads.py). Leads y negociaciones de
-  google_ads.origenes (config/concesionario.yaml: la web y «Google Ads»).
+  las webs del grupo y «Google Ads» (google_ads.origenes y patrones de config/concesionario.yaml).
 
 Sin datos de una fuente en un periodo, NULL (no 0). Lo llama referencias_meta.actualizar.
 """
@@ -59,9 +59,8 @@ def periodos(corte: date) -> list[tuple[int, str, date, date]]:
 
 
 def _canal(origen: str, cruce, conc: cc.Concesionario) -> str | None:
-    if cruce.es_meta(origen):
-        return "meta"
-    return "google_ads" if cmp.plegar(origen) in conc.gads_origenes else None
+    c = cruce.canal(origen, conc)
+    return None if c == "otros" else c
 
 
 def calcular(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Concesionario,
