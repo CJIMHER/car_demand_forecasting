@@ -126,7 +126,11 @@ def fuente_caida(ctx: Contexto) -> Resultado:
     # Conectores: un error de descarga (sin credenciales o sin configurar no es un error)
     for f, etiqueta in CONECTORES.items():
         estado, det = ultimos.get((f, "descarga"), ("ok", {}))
-        if estado == "error":
+        if estado == "error" and det.get("faltan_desde"):       # tras los reintentos, sigue sin datos
+            disparo(f"descarga|{f}", "descarga_sin_datos", fuente=etiqueta, error=str(det.get("error", ""))[:150],
+                    desde=_dia(date.fromisoformat(det["faltan_desde"])),
+                    hasta=_dia(date.fromisoformat(det["faltan_hasta"])), desde_iso=det["faltan_desde"])
+        elif estado == "error" and not det.get("completo"):
             disparo(f"descarga|{f}", "descarga_error", fuente=etiqueta, error=str(det.get("error", ""))[:150])
     return r
 

@@ -47,6 +47,7 @@ reglas:
       copia_error: "La última copia de Postgres ({dia}) falló en «{paso}»."
       sin_copia: "Sin copia correcta de Postgres desde el {dia} ({dias} días)."
       descarga_error: "Descarga de {fuente} del {dia} con error: {error}."
+      descarga_sin_datos: "{fuente}, sin datos tras los reintentos: faltan los días del {desde} al {hasta} ({error}). Se rellenan solos en la próxima descarga; si no, make meta-descargar DESDE={desde_iso}."
 
   - id: gtrends_pendiente
     nombre: Google Trends sin descargar

@@ -14,6 +14,12 @@
   sedes de otras marcas (se quitan `negociaciones.sedes_excluidas` y `equipos_excluidos` de `config/walcu_export.yaml`).
   Los leads ya no se excluyen por la web de origen; uno con sede Cartuja Motor queda fuera salvo que tenga una
   negociación de la marca en otra sede.
+- **C. Meta**: ante errores pasajeros (5xx, 429, o 400 con los códigos 1, 2, 4, 17 o 341, `is_transient` o «temporarily
+  unavailable», como el del domingo) reintenta 5 veces con espera creciente (unos 26 minutos). La descarga diaria baja los
+  últimos 7 días y, si faltan más por una descarga fallida, desde el primer día sin bajar (como mucho 31). Si tras los
+  reintentos sigue sin datos, el aviso de «Fuente caída» dice qué días faltan; si otra descarga ya los bajó, no avisa.
+  `make meta-descargar DESDE=… [HASTA=…]` rellena un periodo a mano. Arreglado: con un error pasajero sin Retry-After,
+  la espera se recortaba a 5 minutos.
 
 ## 2026-12-04 · Comparación anual por fechas y tipo del gasto de Meta (rama hito-1b-comparacion-anual)
 

@@ -20,7 +20,7 @@ PYTHON ?= .venv/bin/python
         panel-comprobar panel-logs usuario-alta usuario-baja usuario-rol usuario-restablecer usuarios panel-dev \
         ejemplo-cargar ejemplo-borrar alertas meta ga4 ga4-explorar ga4-series ga4-intencion-informe gads-cargar walcu-etiqueta-cargar referencias-gads \
         gads-ga4-informe ga4-series-exportar campanas gtrends gtrends-enlaces gtrends-subir \
-        meta-historico walcu-cargar walcu-ventas-cargar walcu-negociaciones-cargar walcu-ventas-agregar walcu-agregar referencias-meta prevision walcu-api walcu-api-inicial \
+        meta-historico meta-descargar walcu-cargar walcu-ventas-cargar walcu-negociaciones-cargar walcu-ventas-agregar walcu-agregar referencias-meta prevision walcu-api walcu-api-inicial \
         walcu-api-probar walcu-api-mapeo
 
 help:
@@ -137,6 +137,10 @@ alertas: ## Motor de alertas y envío por Telegram por rol (cron 09:15); SIN_TEL
 
 meta: ## Descarga de Meta (cron 06:00): los últimos 7 días; sin credenciales no hace nada
 	$(JOBS) python -m ingesta.meta
+
+meta-descargar: ## Rellena a mano un periodo de Meta (todos los niveles): make meta-descargar DESDE=2026-11-01 [HASTA=AAAA-MM-DD] (por defecto, hasta ayer)
+	@test -n "$(DESDE)" || { echo "Uso: make meta-descargar DESDE=AAAA-MM-DD [HASTA=AAAA-MM-DD]"; exit 1; }
+	$(JOBS) python -m ingesta.meta --desde $(DESDE) $(if $(HASTA),--hasta $(HASTA))
 
 meta-historico: ## Histórico de Meta por meses: make meta-historico DESDE=2025-01-01 [HASTA=AAAA-MM-DD] (por defecto, hasta ayer)
 	@test -n "$(DESDE)" || { echo "Uso: make meta-historico DESDE=2025-01-01 [HASTA=AAAA-MM-DD]"; exit 1; }

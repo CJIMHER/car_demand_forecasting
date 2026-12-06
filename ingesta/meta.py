@@ -9,7 +9,12 @@ fuentes_estado (no es un error: no salta ninguna alerta).
 
 Cada noche (06:00) recarga los últimos 7 días, porque Meta corrige sus cifras: una fila solo se
 añade a campanas_meta_dia si su contenido ha cambiado (ingesta/conectores.py), así que una
-corrección queda como versión nueva sin duplicar las demás. Las respuestas brutas van comprimidas al
+corrección queda como versión nueva sin duplicar las demás. Si una descarga anterior falló y faltan más días,
+empieza en el primero sin bajar (como mucho 31 días atrás): un día fallido se rellena solo al día siguiente.
+
+Errores pasajeros (5xx, 429, o 400 con los códigos de TRANSITORIOS, is_transient o «temporarily unavailable»): hasta
+5 intentos con espera creciente (unos 26 minutos). Si aun así falla, anota el error con los días que faltan y el aviso
+de «Fuente caída» los dice. Para rellenar a mano: make meta-descargar DESDE=AAAA-MM-DD [HASTA=…]. Las respuestas brutas van comprimidas al
 bucket (meta/raw/<día>/) antes de leerlas.
 
 Qué se guarda (lista blanca; nada más llega a la tabla): día, campaña, conjunto y anuncio (id y
@@ -27,7 +32,7 @@ diaria y con la misma huella: relanzarlo no duplica filas (la clave es campaña 
 
 Uso:
   python -m ingesta.meta                          últimos 7 días (cron; make meta)
-  python -m ingesta.meta --desde 2026-11-01 --hasta 2026-11-20
+  python -m ingesta.meta --desde 2026-11-01 --hasta 2026-11-20      (make meta-descargar DESDE=… [HASTA=…])
   python -m ingesta.meta --historico --desde 2025-01-01 [--hasta 2026-11-23]
 """
 
@@ -60,7 +65,15 @@ CAMPOS_NIVEL = {"campana": [], "conjunto": ["adset_id", "adset_name"],
                 "anuncio": ["adset_id", "adset_name", "ad_id", "ad_name"]}
 # Códigos de error de Meta que son límites de uso (además del HTTP 429)
 LIMITES = {4, 17, 32, 613} | set(range(80000, 80015))
+# Errores pasajeros de Meta que llegan como 400 (además de los 5xx, que siempre se reintentan): «unknown error» (1),
+# «service temporarily unavailable» (2), los de límite (4, 17), «temporarily unavailable» (341), o is_transient
+TRANSITORIOS = {1, 2, 4, 17, 341}
+PASAJERO = ("temporarily unavailable", "try again later")
+# Reintentos ante un error pasajero o un límite: 5 intentos con espera creciente, unos 26 minutos en total
+INTENTOS = 5
+ESPERAS = (60, 180, 420, 900)
 DIAS = 7
+DIAS_MAXIMOS = 31        # la descarga diaria rellena sola lo que falte, como mucho este tiempo hacia atrás
 CLAVE = ("cuenta_id", "nivel", "dia", "campana_id", "conjunto_id", "anuncio_id")
 VALORES = ("campana_nombre", "conjunto_nombre", "anuncio_nombre", "moneda", "gasto_cents", "impresiones", "alcance",
            "frecuencia", "clics", "cpm_cents", "leads", "acciones_lead")
@@ -75,8 +88,11 @@ def credenciales(entorno: Mapping[str, str]) -> tuple[str, str]:
 
 
 def es_limite(codigo: int, datos: dict) -> bool:
+    """Un error que se reintenta: límite de uso o error pasajero de Meta."""
     error = datos.get("error") if isinstance(datos.get("error"), dict) else {}
-    return error.get("code") in LIMITES
+    mensaje = str(error.get("message") or "").lower()
+    return (error.get("code") in LIMITES | TRANSITORIOS or error.get("is_transient") is True
+            or any(p in mensaje for p in PASAJERO))
 
 
 def _entero(v) -> int | None:
@@ -122,7 +138,7 @@ def descargar(token: str, cuenta: str, version: str, desde: date, hasta: date, d
         paginas = 0
         while url:
             datos, bruto = cx.peticion_json(url, cabeceras=cabeceras, es_limite=es_limite, secretos=[token],
-                                            dormir=dormir)
+                                            dormir=dormir, intentos=INTENTOS, esperas=ESPERAS)
             brutos.append(bruto)
             paginas += 1
             pendientes = [leer_fila(r, nivel, cuenta) for r in datos.get("data") or []]
@@ -203,7 +219,7 @@ def _paginar(url: str, token: str, dormir, leer, espera: list[float] | None = No
             LOG.info("Límite de uso de Meta alto: espero %s s", int(espera[0]))
             dormir(espera[0])
         datos, bruto = cx.peticion_json(url, cabeceras=cabeceras, es_limite=es_limite, secretos=[token],
-                                        dormir=dormir, al_responder=uso)
+                                        dormir=dormir, al_responder=uso, intentos=INTENTOS, esperas=ESPERAS)
         brutos.append(bruto)
         paginas += 1
         filas += [leer(r) for r in datos.get("data") or []]
@@ -292,7 +308,11 @@ def ejecutar_con(pg: psycopg.Connection, hoy: date, entorno: Mapping[str, str], 
     token, cuenta = credenciales(entorno)
     config = cmp.cargar()
     hasta = hasta or hoy - timedelta(days=1)
-    desde = desde or hasta - timedelta(days=DIAS - 1)
+    if desde is None:            # los últimos 7 días y, si una descarga anterior falló, desde el primer día sin bajar
+        desde = hasta - timedelta(days=DIAS - 1)
+        falta = primer_dia_sin_bajar(pg, hasta)
+        if falta is not None and falta < desde:
+            desde = max(falta, hasta - timedelta(days=DIAS_MAXIMOS - 1))
     momento = cx.ahora()
     run_id = f"meta-{momento:%Y%m%dT%H%M%S}"
     filas, brutos = descargar(token, cuenta, config.meta_version, desde, hasta, dormir=dormir)
@@ -304,6 +324,18 @@ def ejecutar_con(pg: psycopg.Connection, hoy: date, entorno: Mapping[str, str], 
     campanas = cmp.actualizar_sin_romper(pg, config)  # la descarga ya está confirmada
     return {"desde": str(desde), "hasta": str(hasta), "paginas": len(brutos), "filas": len(filas),
             "filas_nuevas": nuevas, "filas_iguales": iguales, "brutos": ruta, **campanas}
+
+
+def primer_dia_sin_bajar(pg: psycopg.Connection, hasta: date) -> date | None:
+    """El día siguiente al último que cubrió una descarga correcta (fuentes_estado: desde y hasta de cada una), si es
+    anterior o igual a `hasta`; None si todo está bajado o no hay ninguna descarga correcta."""
+    fila = pg.execute("""SELECT max((detalle->>'hasta')::date) FROM fuentes_estado
+                         WHERE fuente = %s AND tipo = 'descarga' AND estado = 'ok' AND detalle ? 'hasta'""",
+                      (FUENTE,)).fetchone()
+    if fila is None or fila[0] is None:
+        return None
+    siguiente = fila[0] + timedelta(days=1)
+    return siguiente if siguiente <= hasta else None
 
 
 def ejecutar(entorno: Mapping[str, str] | None = None, desde: date | None = None, hasta: date | None = None,
@@ -331,7 +363,18 @@ def ejecutar(entorno: Mapping[str, str] | None = None, desde: date | None = None
                 return 0
             except Exception as exc:
                 error = cx.limpiar(f"{type(exc).__name__}: {exc}", secretos)[:500]
-                cx.anotar(pg, FUENTE, hoy, "error", {"error": error})
+                detalle = {"error": error}
+                if not historico:        # tras los reintentos: qué días se quedan sin datos (los dice el aviso)
+                    fin = hasta or hoy - timedelta(days=1)
+                    falta = primer_dia_sin_bajar(pg, fin)
+                    alguna = pg.execute("SELECT 1 FROM fuentes_estado WHERE fuente = %s AND tipo = 'descarga' "
+                                        "AND estado = 'ok'", (FUENTE,)).fetchone()
+                    if falta is not None or not alguna:
+                        detalle.update(faltan_desde=str(falta or desde or fin - timedelta(days=DIAS - 1)),
+                                       faltan_hasta=str(fin))
+                    else:
+                        detalle["completo"] = True       # otra descarga ya bajó esos días: no hay nada que avisar
+                cx.anotar(pg, FUENTE, hoy, "error", detalle)
                 LOG.error("Descarga de Meta fallida: %s", error)
                 return 1
             cx.anotar(pg, FUENTE, hoy, "ok", resumen)

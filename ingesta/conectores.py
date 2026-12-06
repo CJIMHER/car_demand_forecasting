@@ -67,15 +67,16 @@ def peticion_json(url: str, *, metodo: str = "GET", cabeceras: Mapping[str, str]
                   cuerpo: bytes | None = None, es_limite: Callable[[int, dict], bool] | None = None,
                   secretos: Iterable[str | None] = (), dormir=time.sleep, intentos: int = 6,
                   timeout: float = 60, al_responder: Callable[[Mapping[str, str]], None] | None = None,
-                  con_mensaje: bool = True) -> tuple[dict, bytes]:
+                  con_mensaje: bool = True, esperas: tuple[int, ...] = ESPERAS) -> tuple[dict, bytes]:
     """(respuesta como JSON, cuerpo en bruto). Lanza ErrorDescarga si no puede. `al_responder` recibe las
     cabeceras (en minúsculas) de cada respuesta correcta: Meta dice en ellas cuánto lleva gastado de su
     límite de uso. `con_mensaje`=False: el error no copia el mensaje de la API (podría llevar datos
-    personales), solo el código HTTP."""
+    personales), solo el código HTTP. `esperas`: segundos entre intentos (el último se repite); `es_limite` decide
+    qué errores 4xx se reintentan (límites de uso y errores pasajeros de cada API)."""
     secretos = list(secretos)
     ultimo = "sin intentos"
     for n in range(1, intentos + 1):
-        espera = ESPERAS[min(n - 1, len(ESPERAS) - 1)]
+        espera = esperas[min(n - 1, len(esperas) - 1)]
         pet = urllib.request.Request(url, data=cuerpo, method=metodo,
                                      headers={"User-Agent": USER_AGENT, "Accept": "application/json", **(cabeceras or {})})
         try:
@@ -98,8 +99,9 @@ def peticion_json(url: str, *, metodo: str = "GET", cabeceras: Mapping[str, str]
             ultimo = limpiar(f"HTTP {exc.code} {mensaje}".strip(), secretos)
             limite = exc.code == 429 or bool(es_limite and es_limite(exc.code, datos))
             if limite:
-                try:
-                    espera = min(int(exc.headers.get("Retry-After") or espera), MAX_RETRY_AFTER)
+                try:                       # el tope, solo para lo que pide la API (nuestras esperas pueden ser mayores)
+                    if exc.headers.get("Retry-After"):
+                        espera = min(int(exc.headers.get("Retry-After")), MAX_RETRY_AFTER)
                 except (TypeError, ValueError):
                     pass
             elif exc.code < 500:

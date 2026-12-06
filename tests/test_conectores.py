@@ -128,8 +128,8 @@ def test_meta_paginacion_limites_y_brutos_antes_de_escribir(pg, monkeypatch):
     bucket = Bucket(pg)
     lista, dormir = esperas()
     assert meta.ejecutar(entorno=ENTORNO_META, desde=DESDE, hasta=HASTA, subir=bucket, dormir=dormir) == 0
-    # 429 con Retry-After: 7 s; código 17 de Meta: la primera espera (5 s)
-    assert lista == [7, 5]
+    # 429 con Retry-After: 7 s; código 17 de Meta: la primera espera de Meta (60 s)
+    assert lista == [7, 60]
     assert len(red.peticiones) == 6
     # El token, solo en la cabecera
     for p in red.peticiones:
