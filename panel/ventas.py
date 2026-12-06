@@ -214,8 +214,10 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, tipo: str, s
     stock_crm = pr.stock_crm(pg, org["stock_crm"])
     if org["lista"] is None:
         detalle["pendiente"] = PENDIENTE_RIESGO
+    from panel import modelos as pm
+    modelos = pm.ventas(pg, org["modelos"], tipo, conc, precio, modelo_vo)
     return {**base, "con_riesgo": org["lista"] is not None, "resumen": resumen, "lista": lista, "detalle": detalle, "dia": dia, "alertas": alertas,
-            "mostrar": mostrar, "precio": precio, "salidas": salidas, "stock_crm": stock_crm}
+            "mostrar": mostrar, "precio": precio, "salidas": salidas, "stock_crm": stock_crm, "modelos": modelos}
 
 
 # --------------------------------------------------------------------------- botones del detalle

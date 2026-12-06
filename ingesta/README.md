@@ -369,3 +369,9 @@ Pruebas: `tests/test_google_ads.py` (las de los ficheros reales se saltan sin `~
   las referencias por año.
 
 Pruebas: `tests/test_comparacion_anual.py` (las de los ficheros de Meta se saltan sin `~/cdf_walcu`).
+
+## Modelo a modelo (modelos.py)
+
+`panel_modelo`: oferta (Mercado), demanda (Walcu: leads, negociaciones abiertas y ventas cerradas) y tendencia (Google
+Trends) de cada modelo por tipo. Lo llaman el precálculo de Mercado, `referencias_meta.actualizar` y la carga de Google
+Trends; el panel también lo importa (va en su Dockerfile). Pruebas: `tests/test_pestanas_modelos.py`.

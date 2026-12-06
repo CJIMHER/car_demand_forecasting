@@ -498,6 +498,9 @@ def precalcular(pg: psycopg.Connection, desde: date | None = None, hasta: date |
         resumen["campana_general"] = campana_general.actualizar(pg, hasta)
     except campana_general.ErrorCampanaGeneral as exc:
         resumen["campana_general"] = f"sin calcular: {exc}"
+    # Modelo a modelo (Ventas y la subpestaña Tendencia de Marketing): con el stock y los precios de hoy
+    from ingesta import modelos
+    resumen["modelos"] = modelos.actualizar(pg)
     resumen["segundos"] = round(time.monotonic() - inicio, 1)
     return resumen
 

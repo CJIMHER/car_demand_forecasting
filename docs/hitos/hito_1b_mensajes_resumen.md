@@ -42,6 +42,7 @@ Sin push, sin conectarse al servidor.
 | `precio` (Precio de nuestros VO) | `panel_precio_vo` | Real (precálculo de Mercado) | Igual |
 | `salidas` (salidas de las últimas 4 semanas) | `panel_salidas_stock` | Real | Igual |
 | `stock_crm` (Stock VO en el CRM) | `panel_stock_vehiculo` | Real con la API de Walcu; si no, «Pendiente de conectar: stock interno (API de Walcu)» | Igual (se llena el día que haya credencial y mapeo) |
+| `modelos` (Modelo a modelo; hito-1b-canales-pestanas) | `panel_modelo` | Real tras el precálculo de Mercado y las cargas de Walcu; sin filas, «Sin datos todavía» | Igual |
 
 Con `PANEL_MODO_EJEMPLO=1` (y `make panel-dev`), Ventas sigue enseñando el ejemplo, como antes.
 

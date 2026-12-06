@@ -540,6 +540,7 @@ def generar(hoy: date, conc: Concesionario) -> dict[str, list[dict]]:
     _prevision(filas, hoy, conc)
     _google_ads(filas, hoy)
     _comparacion_anual(filas, hoy)
+    _modelos(filas, hoy, conc)
     return filas
 
 
@@ -849,6 +850,29 @@ def _comparacion_anual(filas: dict[str, list[dict]], hoy: date) -> None:
                     "negociaciones": round(negs * base * parte) if real else None,
                     "ventas": round(ventas * base * parte) if real else None,
                     "semanas": semanas, "semanas_walcu": semanas, "semanas_negociaciones": semanas})
+
+
+def _modelos(filas: dict[str, list[dict]], hoy: date, conc: Concesionario) -> None:
+    """Modelo a modelo (oferta, demanda y tendencia) y calidad del clic de Google Ads por campaña."""
+    semana_fin = hoy - timedelta(days=hoy.weekday() + 1)
+    for tipo, modelos in (("VN", conc.modelos_vn), ("VO", conc.modelos_vo)):
+        for i, m in enumerate(modelos[:6]):
+            ventas = 6 + (i * 5) % 13
+            filas["panel_modelo"].append({
+                "dia": hoy, "tipo": tipo, "modelo": m, "stock_propio": 3 + (i * 7) % 20, "stock_mercado": 40 + i * 9,
+                "precio_propio_cents": (24000 + i * 1500) * 100, "precio_mercado_cents": (24000 + i * 1500 + (i % 3 - 1) * 700) * 100,
+                "mercado_dia": hoy - UN_DIA, "ventas_6m": ventas, "leads_4s": 20 + i, "leads_4s_ant": 18 + (i * 3) % 7,
+                "leads_anio": 240 + i * 11, "negociaciones_4s": 6 + i % 4, "negociaciones_4s_ant": 5 + (i * 2) % 5,
+                "negociaciones_anio": 70 + i, "ventas_4s": 2 + i % 3, "ventas_4s_ant": 2 + (i + 1) % 3,
+                "ventas_anio": ventas * 2, "walcu_hasta": semana_fin, "negociaciones_hasta": semana_fin,
+                "atencion_4s": 40 + (i * 9) % 25, "atencion_12s": 45, "trends_dia": hoy - timedelta(days=20)})
+    desde = semana_fin - timedelta(days=13 * 7 - 1)
+    for tipo, base in (("VN", 900), ("VO", 300)):
+        for campana, parte in (("(todas las de Google Ads)", 10), ("Búsqueda marca", 6), ("Performance Max", 3)):
+            s = base * parte // 10
+            filas["panel_gads_campana"].append({
+                "dia": semana_fin, "desde": desde, "hasta": semana_fin, "tipo": tipo, "campana": campana, "sesiones": s,
+                "sesiones_interaccion": s * 6 // 10, "tiempo_interaccion": s * 45.0, "eventos_lead": s // 40})
 
 
 # --------------------------------------------------------------------------- escritura

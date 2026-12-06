@@ -638,6 +638,8 @@ def escribir_atencion(pg, fecha: date, cfg: Config) -> int:
         with pg.cursor() as cur:
             cur.executemany(f"INSERT INTO panel_atencion_relativa (dia, origen, {', '.join(cols)}) VALUES "
                             f"(%s, 'real', {', '.join(['%s'] * len(cols))})", [(fecha, *(f[c] for c in cols)) for f in filas])
+    from ingesta import modelos              # la tendencia de los candidatos de Marketing sale de la misma entrega
+    modelos.actualizar(pg)
     return len(filas)
 
 

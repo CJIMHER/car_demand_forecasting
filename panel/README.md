@@ -22,6 +22,7 @@ stock como estimación de ventas, precio provisional, Meta con Walcu, referencia
 | `direccion.py`, `ventas.py`, `marketing.py`, `negocio.py` | Consultas de las tres vistas sobre las tablas del contrato |
 | `precio.py` | Bloque «Precio de nuestros VO» de Ventas y Dirección (`panel_precio_vo`), con el filtro por modelo |
 | `prevision.py` | Previsión de Meta: «Previsión 4 semanas» de Marketing (escenarios de gasto y gasto para N citas, recalculados con `analitica/predictiva.py`), resumen de Dirección y validación en Estado de las fuentes |
+| `modelos.py` | Candidatos para las próximas campañas (Marketing, Tendencia), Modelo a modelo (Ventas) y calidad del clic de Google Ads (`panel_modelo`, `panel_gads_campana`) |
 | `anual.py` | Comparación anual por fechas: bloque de Marketing y tarjeta de Dirección (`panel_comparacion_anual`) |
 | `gads.py` | Google Ads: bloque de Marketing y tarjeta de Dirección (`panel_gads_mes`, `panel_gads_etiqueta`) |
 | `salidas.py` | Salidas de nuestro stock (`panel_salidas_stock`): tarjeta y bloque por mes de Dirección, últimas 4 semanas en Ventas |

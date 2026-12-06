@@ -589,3 +589,40 @@ a.nav-item:hover { color: var(--blanco); background: rgba(255, 255, 255, 0.08); 
 .form-objetivo { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 12px; }
 .form-objetivo input { width: 7em; }
 .tabla-prevision tr.no-publicada td { color: var(--gris); }
+
+/* Marketing: subpestañas (Meta, Google Ads, Tendencia), en escritorio y en móvil */
+.subpestanas { display: flex; gap: 4px; border-bottom: 2px solid var(--borde); overflow-x: auto; }
+.subpestana {
+  display: inline-flex; align-items: center; min-height: var(--toque); padding: 0 18px; margin-bottom: -2px;
+  border-bottom: 3px solid transparent; font-size: 15px; font-weight: 600; color: var(--gris-oscuro);
+  text-decoration: none; white-space: nowrap;
+}
+.subpestana:hover { color: var(--tinta); }
+.subpestana[aria-current="page"] { color: var(--azul); border-bottom-color: var(--azul); }
+.subpestana-panel { display: flex; flex-direction: column; gap: 24px; }
+.subpestana-panel[hidden] { display: none; }
+
+/* Candidatos para las próximas campañas: tres señales por modelo */
+.candidatos { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.candidato { border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 14px; }
+.candidato.recomendado { border-color: var(--verde); }
+.candidato-cabeza { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chip-recomendado { background: var(--verde); color: var(--blanco); }
+.senales { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.senal { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+.senal-punto { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--eje); }
+.senal-verde .senal-punto { background: var(--verde); }
+.senal-ambar .senal-punto { background: var(--ambar); }
+.senal-rojo .senal-punto { background: #C2412D; }
+.senal-nombre { font-weight: 600; min-width: 13em; }
+.senal-motivo { color: var(--gris-oscuro); }
+.visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Ventas: modelo a modelo y nuestros coches de un modelo de VO */
+.tabla-modelos tr.abierto th a { font-weight: 700; }
+.coches-modelo > td { background: var(--barra-claro); }
+.tabla-clic .fila-total th, .tabla-clic .fila-total td { font-weight: 700; }
+@media (max-width: 760px) {
+  .senal { flex-wrap: wrap; }
+  .senal-nombre { min-width: 0; }
+}

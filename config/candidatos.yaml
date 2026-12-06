@@ -1,0 +1,26 @@
+# Candidatos para las próximas campañas (Marketing, subpestaña Tendencia) y tendencia de la demanda (Ventas, «Modelo a
+# modelo»). Umbrales del responsable de marketing. Los textos que ve marketing, sin umbrales ni fórmulas, están en
+# config/mensajes_marketing.yaml (candidatos). Lo lee panel/modelos.py; no hace falta recalcular nada al cambiarlo.
+
+candidatos:
+  # Stock: meses de cobertura = nuestras unidades publicadas ÷ ventas mensuales medias de los últimos 6 meses (por fecha
+  # de cierre). Más de verde_meses: verde (y condición para recomendar); más de ambar_meses: ámbar; si no, rojo.
+  stock:
+    verde_meses: 2
+    ambar_meses: 1
+  # Precio: nuestra mediana frente a la mediana del mercado del mismo modelo, en % por encima. Como mucho
+  # verde_max_pct: verde (y condición para recomendar); como mucho ambar_max_pct: ámbar; si no, rojo.
+  precio:
+    verde_max_pct: 3
+    ambar_max_pct: 8
+  # Tendencia: búsquedas en Google Trends de las 4 últimas semanas frente a la media de las 12 anteriores, en %. Más
+  # de baja_pct por debajo: baja (rojo; no se recomienda); más de sube_pct por encima: sube (verde); si no, estable.
+  tendencia:
+    baja_pct: 10
+    sube_pct: 10
+
+# Ventas, «Modelo a modelo»: tendencia de la demanda (negociaciones abiertas de las 4 últimas semanas frente a las 4
+# anteriores). Más allá de tendencia_pct, sube o baja; con menos de minimo en las dos ventanas, «pocos datos».
+ventas_modelo:
+  tendencia_pct: 15
+  minimo: 3

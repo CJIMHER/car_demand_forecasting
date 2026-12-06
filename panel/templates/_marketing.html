@@ -1,4 +1,33 @@
 {% from "_bloques.html" import attrs, marca, sin_datos, sin_datos_o_pendiente, segmentos, lista_alertas, accion, detalle_tecnico, campana_general %}
+{% macro anual(an, canal, nombre) %}
+  <section aria-labelledby="t-{{ nombre }}" class="tarjeta seccion"{{ attrs(nombre, an) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-{{ nombre }}">Comparación anual (por fechas){% if an.hay %}: hasta el {{ an.corte }}{% endif %}</h2>
+      {{ marca(an) }}
+    </div>
+    {% if an.hay %}
+    <p class="nota">Por fechas: negociaciones abiertas y ventas cerradas en el periodo, como en Walcu. Gasto del periodo por fechas de calendario. {% if canal == "meta" %}Meta: los leads y negociaciones de origen Facebook.{% else %}Google Ads: lo que entra por las webs del grupo y por «Google Ads».{% endif %}</p>
+    {% for tb in an.tablas if tb.canal == canal %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-anual" data-canal="{{ tb.canal }}" data-tipo="{{ tb.tipo }}">
+        <caption class="izq">{{ tb.titulo }}</caption>
+        <thead><tr><th scope="col" class="izq">Medida</th>{% for c in an.columnas %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for f in tb.filas %}
+          <tr data-medida="{{ f.clave }}"><th scope="row" class="izq">{{ f.nombre }}</th>{% for v in f.valores %}<td data-etiqueta="{{ an.columnas[loop.index0] }}">{{ v }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+    {% if canal == "meta" and an.sin_asignar %}<p class="nota" data-sin-asignar>Gasto de Meta sin asignar a VN ni a VO (campañas sin tipo en el nombre y sin leads de Walcu): {{ an.sin_asignar }}.</p>{% endif %}
+    {% if an.sin_negociaciones %}<p class="nota motivo">Sin negociaciones de Walcu por fecha en {{ an.sin_negociaciones }}: negociaciones y ventas sin datos.</p>{% endif %}
+    {% if an.negociaciones_incompletas %}<p class="nota motivo">Faltan semanas de negociaciones en {{ an.negociaciones_incompletas }}.</p>{% endif %}
+    {% if an.faltan_walcu %}<p class="nota motivo">Faltan semanas de leads de Walcu en {{ an.faltan_walcu }}.</p>{% endif %}
+    <p class="nota">{% if canal == "meta" %}Gasto de Meta: el diario de su API; el de una campaña va al tipo de su nombre y, si no lo dice, por sus leads.{% else %}Gasto de Google Ads: según factura, por mes de factura.{% endif %} Walcu llega por semanas: cada semana cuenta en el año de su jueves.</p>
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+{% endmacro %}
 <div id="marketing" class="vista">
   <div class="vista-cabecera">
     <div>
@@ -7,6 +36,13 @@
     </div>
     <div class="selectores">{{ segmentos("Tipo de stock", d.tipos, "#marketing") }}</div>
   </div>
+
+  <nav class="subpestanas" aria-label="Secciones de Marketing">
+    {% for p in d.pestanas %}<a class="subpestana" href="{{ p.url }}" hx-get="{{ p.url }}" hx-target="{{ p.objetivo }}" hx-swap="outerHTML" hx-push-url="true" data-pestana="{{ p.id }}"{% if p.activa %} aria-current="page"{% endif %}>{{ p.etiqueta }}</a>{% endfor %}
+  </nav>
+
+  <div class="subpestana-panel" data-panel="meta"{% if d.pestana != "meta" %} hidden{% endif %}>
+  {{ anual(d.anual, "meta", "anual_meta") }}
 
   <div class="kpis"{{ attrs("kpis", d.kpis) }}>
     {% if d.kpis.hay %}
@@ -85,30 +121,7 @@
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 
-  <section aria-labelledby="t-reco" class="seccion"{{ attrs("recomendacion", d.recomendacion) }}>
-    <div class="tarjeta-cabeza"><h2 id="t-reco" class="h2-grande">Recomendación por modelo</h2>{{ marca(d.recomendacion) }}</div>
-    {% if d.recomendacion.hay %}
-    <div class="recomendaciones">
-      {% for col in d.recomendacion.columnas %}
-      <div class="tarjeta reco reco-{{ col.clave }}">
-        <span class="reco-titulo">{{ col.titulo }}</span>
-        {% for i in col.elementos %}
-        <div>
-          <div class="reco-modelo">{{ i.modelo }}{% if i.tipo %} <span class="chip chip-tipo">{{ i.tipo }}</span>{% endif %}{% if i.accion %} <span class="chip chip-revisar_precio">{{ i.accion }}</span>{% endif %}</div>
-          {% if i.mensaje %}{{ accion(i.mensaje) }}{% call detalle_tecnico(tecnico) %}<p class="reco-motivo">{{ i.motivo }}</p>{% endcall %}{% else %}<p class="reco-motivo">{{ i.motivo }}</p>{% endif %}
-        </div>
-        {% else %}
-        <p class="nota">Ningún modelo.</p>
-        {% endfor %}
-      </div>
-      {% endfor %}
-    </div>
-    <p class="nota">Son sugerencias; decide marketing.{% if tecnico %} Siguen los criterios de las campañas de Meta: para un modelo con campaña, la decisión de su campaña (con la regla y sus cifras); sin campaña, si se puede lanzar (regla e: al menos 3 unidades propias y nuestro precio por debajo de la mediana de la competencia en la zona cercana, mismo modelo, acabado y motor), primero los de más stock y mejor precio.{% endif %}{% if d.tipo == "VO" %} En ocasión, por modelo del stock de ocasión.{% elif d.tipo == "todo" %} Cada modelo lleva su etiqueta: VN, del stock nuevo; VO, del de ocasión.{% endif %}</p>
-    {% else %}{{ sin_datos() }}{% endif %}
-  </section>
-
-  <div class="dos-columnas">
-    <section aria-labelledby="t-campanas" class="tarjeta tarjeta-ancha"{{ attrs("campanas", d.campanas) }}>
+    <section aria-labelledby="t-campanas" class="tarjeta seccion"{{ attrs("campanas", d.campanas) }}>
       <div class="tarjeta-cabeza">
         <h2 id="t-campanas">Campañas: del gasto a la venta</h2>
         {% if d.campanas.hay %}{{ segmentos("Ordenar campañas", d.campanas.ordenes, "#marketing") }}{% endif %}
@@ -174,67 +187,6 @@
       {% else %}{{ sin_datos() }}{% endif %}
     </section>
 
-    {% if d.tipo == "VO" %}
-    <section aria-labelledby="t-ocasion" class="tarjeta tarjeta-estrecha"{{ attrs("ocasion", d.ocasion) }}>
-      <div>
-        <h2 id="t-ocasion">Ocasión: dónde hay stock que mover</h2>
-        <p class="nota">Por modelo, del stock de ocasión de hoy{% if d.ocasion.hay %} ({{ d.ocasion.total }} unidades){% endif %}</p>
-      </div>
-      {{ marca(d.ocasion) }}
-      {% if d.ocasion.hay %}
-      <table class="tabla tabla-movil tabla-ocasion">
-        <thead>
-          <tr>
-            <th scope="col" class="izq">Modelo</th>
-            <th scope="col">Unidades</th>
-            <th scope="col">Más de {{ d.ocasion.objetivo }} días</th>
-            <th scope="col">Precio frente a mercado</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for m in d.ocasion.filas %}
-          <tr>
-            <th scope="row" class="izq">{{ m.modelo }}</th>
-            <td data-etiqueta="Unidades">{{ m.unidades }}</td>
-            <td data-etiqueta="+{{ d.ocasion.objetivo }} días" class="fuerte">{{ m.viejas }}</td>
-            <td data-etiqueta="Precio"{% if m.precio_n %} title="{{ m.precio_n }}"{% endif %}>{{ m.precio }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="4" class="izq">Ningún vehículo de ocasión en stock.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-      <p class="nota">Las mismas cifras que la vista Ventas. Precio frente a mercado: media de sus unidades con similares publicados en {{ d.ocasion.provincia }}; en positivo, más caro que esos similares.</p>
-      {% else %}{{ sin_datos_o_pendiente(d.ocasion) }}{% endif %}
-    </section>
-    {% else %}
-    <section aria-labelledby="t-atencion" class="tarjeta tarjeta-estrecha"{{ attrs("atencion", d.atencion) }}>
-      <div>
-        <h2 id="t-atencion">Interés frente a sus rivales</h2>
-      </div>
-      {{ marca(d.atencion) }}
-      {% if d.atencion.hay %}
-      {% for m in d.atencion.filas %}
-      <div class="atencion">
-        <span class="atencion-modelo">{{ m.modelo }}</span>
-        <svg class="atencion-barra neg" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><rect class="relleno viejo" x="{{ 100 - m.neg }}" width="{{ m.neg }}" height="18"></rect></svg>
-        <svg class="atencion-barra pos" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><rect class="relleno" width="{{ m.pos }}" height="18"></rect></svg>
-        <span class="atencion-texto">{{ m.interes|capitalize }}</span>
-      </div>
-      {% endfor %}
-      {% call detalle_tecnico(tecnico) %}
-      {% if d.atencion.entrega %}
-      <p class="nota">Cuota de búsquedas en Google del modelo frente a sus competidores: últimas 4 semanas (hasta el {{ d.atencion.semana_fin }}) frente a las 4 anteriores, en puntos · descarga de Google Trends del {{ d.atencion.entrega }}</p>
-      {% else %}
-      <p class="nota">Búsquedas en Google del modelo frente a su segmento, en puntos · {{ d.atencion.mes }}</p>
-      {% endif %}
-      <ul class="puntos">{% for m in d.atencion.filas %}<li>{{ m.modelo }}: {{ m.texto }} puntos{% if m.detalle %} · {{ m.detalle }}{% endif %}</li>{% endfor %}</ul>
-      <p class="nota">Es una señal direccional: la única externa que ha anticipado algo las matriculaciones. Anticipa poco, así que se usa como pista, no como orden.{% if d.atencion.entrega %} Cuota: búsquedas del modelo entre las de todos los términos de su comparación (con varias comparaciones, la media); Google Trends se descarga a mano una vez al mes (última descarga: {{ d.atencion.entrega }}).{% endif %}</p>
-      {% endcall %}
-      {% else %}{{ sin_datos() }}{% endif %}
-    </section>
-    {% endif %}
-  </div>
 
   <div class="dos-columnas">
     {{ campana_general(d.campana_general, tecnico, "tarjeta tarjeta-ancha") }}
@@ -264,47 +216,6 @@
       {% else %}{{ sin_datos() }}{% endif %}
     </section>
   </div>
-
-  <section aria-labelledby="t-trafico" class="tarjeta seccion"{{ attrs("trafico", d.trafico) }}>
-    <div class="tarjeta-cabeza">
-      <h2 id="t-trafico">Tráfico de la web por canal</h2>
-      {{ marca(d.trafico) }}
-    </div>
-    {% if d.trafico.hay %}
-    <p class="nota">{% if tecnico %}Google Analytics · {% endif %}Visitas a la web · últimos 28 días ({{ d.trafico.desde }}–{{ d.trafico.hasta }}) frente a los 28 anteriores · {{ d.trafico.total }} sesiones{% if d.tipo != "todo" %} de {{ d.tipo }}{% endif %}</p>
-    <div class="tabla-scroll">
-      <table class="tabla tabla-movil tabla-trafico">
-        <thead>
-          <tr>
-            <th scope="col" class="izq">Canal</th>
-            <th scope="col">Sesiones</th>
-            <th scope="col">Frente a los 28 días anteriores</th>
-            <th scope="col">Con interacción</th>
-            <th scope="col">%</th>
-            <th scope="col">Eventos clave</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for c in d.trafico.filas %}
-          <tr data-canal="{{ c.canal }}">
-            <th scope="row" class="izq">{{ c.nombre }}</th>
-            <td data-etiqueta="Sesiones" class="fuerte">{{ c.sesiones }}</td>
-            <td data-etiqueta="Frente a los 28 días anteriores">{{ c.variacion }}</td>
-            <td data-etiqueta="Con interacción">{{ c.interaccion }}</td>
-            <td data-etiqueta="% con interacción">{{ c.interaccion_pct }}</td>
-            <td data-etiqueta="Eventos clave">{{ c.eventos }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="6" class="izq">Ninguna sesión{% if d.tipo != "todo" %} con página de destino de {{ d.tipo }}{% endif %} en estos 28 días.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-    {% if d.trafico.nota %}<p class="nota trafico-nota">{{ d.trafico.nota }}</p>{% endif %}
-    {% if not d.trafico.hay_previo %}<p class="nota">Sin datos de los 28 días anteriores todavía: la comparación aparece cuando los haya.</p>{% endif %}
-    {% if tecnico %}<p class="nota">El canal sale de la fuente y el medio de cada sesión, con las reglas de config/canales.yaml (y la agrupación de canales de Google Analytics cuando ninguna casa). Meta incluye las visitas desde Facebook e Instagram, de anuncios o no. Las campañas de Google Ads solo se cuentan aquí: los criterios de campañas son solo para Meta.</p>{% endif %}
-    {% else %}{{ sin_datos() }}{% endif %}
-  </section>
 
   <section aria-labelledby="t-mes" class="tarjeta seccion"{{ attrs("mes", d.mes) }}>
     <div class="tarjeta-cabeza">
@@ -430,6 +341,11 @@
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 
+  </div>
+
+  <div class="subpestana-panel" data-panel="google_ads"{% if d.pestana != "google_ads" %} hidden{% endif %}>
+  {{ anual(d.anual, "google_ads", "anual_google_ads") }}
+
   {% set g = d.google_ads %}
   {% macro fila_gads(f) %}
           <tr data-tipo="{{ f.tipo }}"{% if f.anio %} data-anio="{{ f.anio }}"{% endif %}>
@@ -496,34 +412,181 @@
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
 
-  {% set an = d.anual %}
-  <section aria-labelledby="t-anual" class="tarjeta seccion"{{ attrs("anual", an) }}>
+  {% set q = d.calidad_clic %}
+  <section aria-labelledby="t-clic" class="tarjeta seccion"{{ attrs("calidad_clic", q) }}>
     <div class="tarjeta-cabeza">
-      <h2 id="t-anual">Comparación anual (por fechas){% if an.hay %}: hasta el {{ an.corte }}{% endif %}</h2>
-      {{ marca(an) }}
+      <h2 id="t-clic">Calidad del clic por campaña{% if q.hay %}: {{ q.desde }}–{{ q.hasta }}{% endif %}</h2>
+      {{ marca(q) }}
     </div>
-    {% if an.hay %}
-    <p class="nota">Por fechas: negociaciones abiertas y ventas cerradas en el periodo, como en Walcu. Gasto del periodo por fechas de calendario. Facebook cuenta como Meta; la web y «Google Ads», como Google Ads.</p>
-    {% for tb in an.tablas %}
+    {% if q.hay %}
     <div class="tabla-scroll">
-      <table class="tabla tabla-movil tabla-anual" data-canal="{{ tb.canal }}" data-tipo="{{ tb.tipo }}">
-        <caption class="izq">{{ tb.titulo }}</caption>
-        <thead><tr><th scope="col" class="izq">Medida</th>{% for c in an.columnas %}<th scope="col">{{ c }}</th>{% endfor %}</tr></thead>
+      <table class="tabla tabla-movil tabla-clic">
+        <thead><tr><th scope="col" class="izq">Campaña de Google Ads</th><th scope="col">Tipo</th><th scope="col">Sesiones</th><th scope="col">Con interacción</th><th scope="col">Segundos por sesión</th><th scope="col">Leads por 100 sesiones</th></tr></thead>
         <tbody>
-          {% for f in tb.filas %}
-          <tr data-medida="{{ f.clave }}"><th scope="row" class="izq">{{ f.nombre }}</th>{% for v in f.valores %}<td data-etiqueta="{{ an.columnas[loop.index0] }}">{{ v }}</td>{% endfor %}</tr>
+          {% for f in q.filas %}
+          <tr{% if f.total %} class="fila-total"{% endif %}><th scope="row" class="izq">{{ f.campana }}</th><td data-etiqueta="Tipo">{{ f.tipo }}</td><td data-etiqueta="Sesiones">{{ f.sesiones }}</td><td data-etiqueta="Con interacción">{{ f.interaccion }}</td><td data-etiqueta="Segundos por sesión">{{ f.segundos }}</td><td data-etiqueta="Leads por 100 sesiones">{{ f.leads }}</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    {% endfor %}
-    {% if an.sin_asignar %}<p class="nota" data-sin-asignar>Gasto de Meta sin asignar a VN ni a VO (campañas sin tipo en el nombre y sin leads de Walcu): {{ an.sin_asignar }}.</p>{% endif %}
-    {% if an.sin_negociaciones %}<p class="nota motivo">Sin negociaciones de Walcu por fecha en {{ an.sin_negociaciones }}: negociaciones y ventas sin datos.</p>{% endif %}
-    {% if an.negociaciones_incompletas %}<p class="nota motivo">Faltan semanas de negociaciones en {{ an.negociaciones_incompletas }}.</p>{% endif %}
-    {% if an.faltan_walcu %}<p class="nota motivo">Faltan semanas de leads de Walcu en {{ an.faltan_walcu }}.</p>{% endif %}
-    <p class="nota">Gasto de Meta: el diario de su API; el de una campaña va al tipo de su nombre y, si no lo dice, por sus leads. Gasto de Google Ads: según factura, por mes de factura. Walcu llega por semanas: cada semana cuenta en el año de su jueves.</p>
+    <p class="nota">GA4, último trimestre cargado: cómo se comportan en la web las visitas de cada campaña. Leads: formularios y clics de llamada o correo.{% if tecnico %} Campañas con pocas sesiones, juntas en «resto» (sesiones_minimas_campana de config/google_ads.yaml); «todas»: el grupo de canal google_ads entero (grupos_ga4).{% endif %}</p>
     {% else %}{{ sin_datos() }}{% endif %}
   </section>
+
+  <section aria-labelledby="t-trafico" class="tarjeta seccion"{{ attrs("trafico", d.trafico) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-trafico">Tráfico de la web por canal</h2>
+      {{ marca(d.trafico) }}
+    </div>
+    {% if d.trafico.hay %}
+    <p class="nota">{% if tecnico %}Google Analytics · {% endif %}Visitas a la web · últimos 28 días ({{ d.trafico.desde }}–{{ d.trafico.hasta }}) frente a los 28 anteriores · {{ d.trafico.total }} sesiones{% if d.tipo != "todo" %} de {{ d.tipo }}{% endif %}</p>
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-trafico">
+        <thead>
+          <tr>
+            <th scope="col" class="izq">Canal</th>
+            <th scope="col">Sesiones</th>
+            <th scope="col">Frente a los 28 días anteriores</th>
+            <th scope="col">Con interacción</th>
+            <th scope="col">%</th>
+            <th scope="col">Eventos clave</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in d.trafico.filas %}
+          <tr data-canal="{{ c.canal }}">
+            <th scope="row" class="izq">{{ c.nombre }}</th>
+            <td data-etiqueta="Sesiones" class="fuerte">{{ c.sesiones }}</td>
+            <td data-etiqueta="Frente a los 28 días anteriores">{{ c.variacion }}</td>
+            <td data-etiqueta="Con interacción">{{ c.interaccion }}</td>
+            <td data-etiqueta="% con interacción">{{ c.interaccion_pct }}</td>
+            <td data-etiqueta="Eventos clave">{{ c.eventos }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="izq">Ninguna sesión{% if d.tipo != "todo" %} con página de destino de {{ d.tipo }}{% endif %} en estos 28 días.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if d.trafico.nota %}<p class="nota trafico-nota">{{ d.trafico.nota }}</p>{% endif %}
+    {% if not d.trafico.hay_previo %}<p class="nota">Sin datos de los 28 días anteriores todavía: la comparación aparece cuando los haya.</p>{% endif %}
+    {% if tecnico %}<p class="nota">El canal sale de la fuente y el medio de cada sesión, con las reglas de config/canales.yaml (y la agrupación de canales de Google Analytics cuando ninguna casa). Meta incluye las visitas desde Facebook e Instagram, de anuncios o no. Las campañas de Google Ads solo se cuentan aquí: los criterios de campañas son solo para Meta.</p>{% endif %}
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
+  </div>
+
+  <div class="subpestana-panel" data-panel="tendencia"{% if d.pestana != "tendencia" %} hidden{% endif %}>
+    <section aria-labelledby="t-atencion" class="tarjeta seccion"{{ attrs("atencion", d.atencion) }}>
+      <div>
+        <h2 id="t-atencion">Interés frente a sus rivales</h2>
+      </div>
+      {{ marca(d.atencion) }}
+      {% if d.atencion.hay %}
+      {% for m in d.atencion.filas %}
+      <div class="atencion">
+        <span class="atencion-modelo">{{ m.modelo }}</span>
+        <svg class="atencion-barra neg" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><rect class="relleno viejo" x="{{ 100 - m.neg }}" width="{{ m.neg }}" height="18"></rect></svg>
+        <svg class="atencion-barra pos" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><rect class="relleno" width="{{ m.pos }}" height="18"></rect></svg>
+        <span class="atencion-texto">{{ m.interes|capitalize }}</span>
+      </div>
+      {% endfor %}
+      {% call detalle_tecnico(tecnico) %}
+      {% if d.atencion.entrega %}
+      <p class="nota">Cuota de búsquedas en Google del modelo frente a sus competidores: últimas 4 semanas (hasta el {{ d.atencion.semana_fin }}) frente a las 4 anteriores, en puntos · descarga de Google Trends del {{ d.atencion.entrega }}</p>
+      {% else %}
+      <p class="nota">Búsquedas en Google del modelo frente a su segmento, en puntos · {{ d.atencion.mes }}</p>
+      {% endif %}
+      <ul class="puntos">{% for m in d.atencion.filas %}<li>{{ m.modelo }}: {{ m.texto }} puntos{% if m.detalle %} · {{ m.detalle }}{% endif %}</li>{% endfor %}</ul>
+      <p class="nota">Es una señal direccional: la única externa que ha anticipado algo las matriculaciones. Anticipa poco, así que se usa como pista, no como orden.{% if d.atencion.entrega %} Cuota: búsquedas del modelo entre las de todos los términos de su comparación (con varias comparaciones, la media); Google Trends se descarga a mano una vez al mes (última descarga: {{ d.atencion.entrega }}).{% endif %}</p>
+      {% endcall %}
+      {% else %}{{ sin_datos() }}{% endif %}
+    </section>
+
+  {% set ca = d.candidatos %}
+  <section aria-labelledby="t-candidatos" class="tarjeta seccion"{{ attrs("candidatos", ca) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-candidatos">Candidatos para las próximas campañas</h2>
+      {{ marca(ca) }}
+    </div>
+    {% if ca.hay %}
+    {% if ca.datos_del %}<p class="nota motivo" data-datos-del>{{ ca.datos_del }}</p>{% endif %}
+    {% for g in ca.grupos %}
+    <h3>{{ g.nombre }}</h3>
+    {% if g.modelos %}
+    <ul class="candidatos" data-tipo="{{ g.tipo }}">
+      {% for m in g.modelos %}
+      <li class="candidato{% if m.recomendado %} recomendado{% endif %}" data-modelo="{{ m.modelo }}" data-recomendado="{{ 'si' if m.recomendado else 'no' }}">
+        <div class="candidato-cabeza"><strong>{{ m.modelo }}</strong> <span class="chip{% if m.recomendado %} chip-recomendado{% endif %}">{{ m.veredicto }}</span></div>
+        <ul class="senales">
+          {% for s in m.senales %}<li class="senal senal-{{ s.color }}" data-senal="{{ s.clave }}" data-color="{{ s.color }}"><span class="senal-punto" aria-hidden="true"></span><span class="senal-nombre">{{ s.nombre }}<span class="visualmente-oculto">: {{ s.color_texto }}</span></span> <span class="senal-motivo">{{ s.motivo }}</span></li>{% endfor %}
+        </ul>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="nota">Ningún modelo con datos de stock o de búsquedas.</p>{% endif %}
+    {% endfor %}
+    <p class="nota">Son sugerencias; decide marketing. Primero los recomendados, de más a menos stock para lo que se vende.{% if ca.trends %} Búsquedas: Google Trends, descarga del {{ ca.trends }}.{% endif %}{% if tecnico %} Recomendado: cobertura, precio frente a la mediana del mercado y tendencia de búsquedas dentro de los umbrales de config/candidatos.yaml; las frases, en config/mensajes_marketing.yaml.{% endif %}</p>
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
+  <section aria-labelledby="t-reco" class="seccion"{{ attrs("recomendacion", d.recomendacion) }}>
+    <div class="tarjeta-cabeza"><h2 id="t-reco" class="h2-grande">Recomendación por modelo</h2>{{ marca(d.recomendacion) }}</div>
+    {% if d.recomendacion.hay %}
+    <div class="recomendaciones">
+      {% for col in d.recomendacion.columnas %}
+      <div class="tarjeta reco reco-{{ col.clave }}">
+        <span class="reco-titulo">{{ col.titulo }}</span>
+        {% for i in col.elementos %}
+        <div>
+          <div class="reco-modelo">{{ i.modelo }}{% if i.tipo %} <span class="chip chip-tipo">{{ i.tipo }}</span>{% endif %}{% if i.accion %} <span class="chip chip-revisar_precio">{{ i.accion }}</span>{% endif %}</div>
+          {% if i.mensaje %}{{ accion(i.mensaje) }}{% call detalle_tecnico(tecnico) %}<p class="reco-motivo">{{ i.motivo }}</p>{% endcall %}{% else %}<p class="reco-motivo">{{ i.motivo }}</p>{% endif %}
+        </div>
+        {% else %}
+        <p class="nota">Ningún modelo.</p>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+    <p class="nota">Son sugerencias; decide marketing.{% if tecnico %} Siguen los criterios de las campañas de Meta: para un modelo con campaña, la decisión de su campaña (con la regla y sus cifras); sin campaña, si se puede lanzar (regla e: al menos 3 unidades propias y nuestro precio por debajo de la mediana de la competencia en la zona cercana, mismo modelo, acabado y motor), primero los de más stock y mejor precio.{% endif %}{% if d.tipo == "VO" %} En ocasión, por modelo del stock de ocasión.{% elif d.tipo == "todo" %} Cada modelo lleva su etiqueta: VN, del stock nuevo; VO, del de ocasión.{% endif %}</p>
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
+  {% if d.tipo == "VO" %}
+    <section aria-labelledby="t-ocasion" class="tarjeta seccion"{{ attrs("ocasion", d.ocasion) }}>
+      <div>
+        <h2 id="t-ocasion">Ocasión: dónde hay stock que mover</h2>
+        <p class="nota">Por modelo, del stock de ocasión de hoy{% if d.ocasion.hay %} ({{ d.ocasion.total }} unidades){% endif %}</p>
+      </div>
+      {{ marca(d.ocasion) }}
+      {% if d.ocasion.hay %}
+      <table class="tabla tabla-movil tabla-ocasion">
+        <thead>
+          <tr>
+            <th scope="col" class="izq">Modelo</th>
+            <th scope="col">Unidades</th>
+            <th scope="col">Más de {{ d.ocasion.objetivo }} días</th>
+            <th scope="col">Precio frente a mercado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for m in d.ocasion.filas %}
+          <tr>
+            <th scope="row" class="izq">{{ m.modelo }}</th>
+            <td data-etiqueta="Unidades">{{ m.unidades }}</td>
+            <td data-etiqueta="+{{ d.ocasion.objetivo }} días" class="fuerte">{{ m.viejas }}</td>
+            <td data-etiqueta="Precio"{% if m.precio_n %} title="{{ m.precio_n }}"{% endif %}>{{ m.precio }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" class="izq">Ningún vehículo de ocasión en stock.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="nota">Las mismas cifras que la vista Ventas. Precio frente a mercado: media de sus unidades con similares publicados en {{ d.ocasion.provincia }}; en positivo, más caro que esos similares.</p>
+      {% else %}{{ sin_datos_o_pendiente(d.ocasion) }}{% endif %}
+    </section>
+  {% endif %}
+  </div>
 
   {{ lista_alertas(d.alertas, "Alertas para marketing", "t-alertas-marketing") }}
 </div>

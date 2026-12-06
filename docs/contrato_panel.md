@@ -126,16 +126,29 @@ Después, todas las tablas del bloque se leen solo con ese origen. En consecuenc
 | Marketing | Tarjetas de 28 días: inversión, leads, coste por lead, por cita y por venta («provisional» si las semanas no están completas) | `panel_campana_dia` y `panel_campana_semana` (Walcu por semanas, como las reglas; sin cruce, los leads según Meta) |
 | Marketing | Campañas: del gasto a la venta, con su salud | `panel_campana_dia`, `panel_campana_semana` (Walcu por semanas, como las reglas), `panel_campana_salud` y `panel_campana_decision` |
 | Marketing | Recomendación por modelo | `panel_recomendacion_modelo` |
-| Marketing | Interés de búsqueda frente a sus rivales (Todo y VN): sube, estable o baja (los puntos, solo técnico) | `panel_atencion_relativa` |
+| Marketing | Interés de búsqueda frente a sus rivales (subpestaña Tendencia, en los tres tipos): sube, estable o baja (los puntos, solo técnico) | `panel_atencion_relativa` |
+| Marketing | Candidatos para las próximas campañas (subpestaña Tendencia): por modelo, VN y VO, tres señales y si se recomienda | `panel_modelo` |
+| Marketing | Calidad del clic por campaña de Google Ads (subpestaña Google Ads, GA4) | `panel_gads_campana` |
+| Ventas | Modelo a modelo: oferta y demanda por modelo, VN y VO; en VO, al pulsar un modelo, nuestros coches uno a uno | `panel_modelo` (y los coches, `panel_precio_vo`) |
 | Marketing | Ocasión: dónde hay stock que mover (solo VO) | `panel_riesgo_vehiculo`, la misma tabla que Ventas |
 | Marketing y Dirección | Campaña general: VN y VO, conviene lanzar o ahora no hace falta | `panel_campana_general` |
 | Marketing | Qué dieron las campañas pasadas: campañas terminadas, toda su vida | `panel_campana_dia` y `panel_campana_semana` |
 | Marketing | Tráfico de la web por canal | `panel_trafico_canal_dia` |
 | Marketing | Campañas de las últimas 4 semanas (Meta y Walcu) | `panel_campana_semana` y la decisión de `panel_campana_decision` |
 | Marketing | Por mes del lead: qué dieron los leads de cada periodo (cohorte; antes «Referencias históricas») | `panel_referencia_meta` |
-| Marketing | Comparación anual (por fechas): año anterior frente al año en curso, Meta y Google Ads, VN y VO | `panel_comparacion_anual` |
+| Marketing | Comparación anual (por fechas): año anterior frente al año en curso, VN y VO; arriba de la subpestaña Meta (Meta) y de la de Google Ads (Google Ads) | `panel_comparacion_anual` |
 | Dirección | Coste por venta por fechas del año en curso, por canal y tipo | `panel_comparacion_anual` |
 | Marketing | Previsión 4 semanas (escenarios de gasto y «para conseguir N citas», recalculados con la posterior guardada) | `panel_prevision_modelo` |
+
+**Marketing por subpestañas** (`?pestana=meta|google_ads|tendencia`; Meta por defecto). El HTML lleva las tres y solo
+la activa está a la vista (las demás, `hidden`): funciona igual sin JavaScript, en escritorio y en móvil.
+
+- **Meta**: comparación anual de Meta, tarjetas, previsión, campañas, campaña general y campañas pasadas, últimas 4
+  semanas y, debajo, «Por mes del lead».
+- **Google Ads**: comparación anual de Google Ads, bloque de Google Ads (meses, referencia por mes del lead y leads de la
+  web por etiqueta), calidad del clic por campaña y tráfico de la web por canal.
+- **Tendencia**: interés frente a sus rivales (Google Trends), candidatos para las próximas campañas, recomendación por
+  modelo y, en VO, el stock de ocasión que mover.
 
 **Marketing por tipo.** La vista tiene el selector Todo / Nuevos (VN) / Ocasión (VO):
 
@@ -543,6 +556,33 @@ costes (su gasto no se reparte).
 | `ventas_con_cita`, `ventas_con_cita_ventas` | número | Ventas con una cita asistida antes (del año y de las semanas con las ventas completas): cita a venta |
 
 Las de 2025 (`criterios_meta.c.referencia_anio`) son la «media» de las reglas c y d.
+
+### panel_modelo · Modelo a modelo
+
+La rehace `ingesta/modelos.py` con origen `real` en el precálculo de Mercado, tras cada `referencias_meta.actualizar`
+(cargas de Walcu, descargas de Meta) y tras la carga de Google Trends. `dia`: el del cálculo.
+
+- **Grano**: tipo × modelo (el nombre del catálogo de `config/versiones.yaml` si lo reconoce).
+- **Oferta** (`panel_mercado_modelo` de la provincia y `panel_mercado_competidor`, último día): `stock_propio`,
+  `stock_mercado`, `precio_propio_cents` (mediana de nuestros anuncios), `precio_mercado_cents` (mediana del mercado),
+  `mercado_dia` (de cuándo son: con la web de la marca en pausa, del último día con datos).
+- **Demanda** (Walcu, semanas ya terminadas): `leads_4s`, `leads_4s_ant`, `leads_anio` (leads de las campañas del
+  modelo), `negociaciones_*` (abiertas) y `ventas_*` (cerradas como vendidas) de `walcu_negociaciones_semana`, de las
+  4 últimas semanas, las 4 anteriores y el año en curso; `ventas_6m` (26 semanas), `walcu_hasta`, `negociaciones_hasta`.
+- **Tendencia** (Google Trends, última entrega): `atencion_4s` y `atencion_12s`, búsquedas del propio modelo de las 4
+  últimas semanas y de las 12 anteriores; `trends_dia`.
+- NULL: sin datos de esa fuente (el panel escribe «—» con el motivo, nunca 0).
+- **Candidatos** (Marketing): señales verde, ámbar o rojo de stock (meses de cobertura), precio frente al mercado y
+  tendencia con los umbrales de `config/candidatos.yaml`; las frases, de `config/mensajes_marketing.yaml`
+  (`candidatos`), sin umbrales. Recomendado: más de 2 meses de cobertura, precio como mucho un 3 % por encima y
+  búsquedas que no bajan. Primero los recomendados, por cobertura.
+
+### panel_gads_campana · Calidad del clic de Google Ads
+
+La rehace `ingesta/gads.py` con las 13 últimas semanas de GA4 por grupo de canal (`ga4_gads_campana_semana` y el grupo
+`google_ads` de `ga4_canal_semana`). Grano: tipo × campaña (las de menos de `sesiones_minimas_campana` sesiones, juntas;
+«(todas las de Google Ads)», el grupo entero). `sesiones`, `sesiones_interaccion`, `tiempo_interaccion` (segundos),
+`eventos_lead`; `desde`, `hasta`.
 
 ### panel_comparacion_anual · Comparación anual por fechas
 

@@ -108,3 +108,29 @@ situaciones:
 # «baja» (entre medias, «estable»)
 interes:
   umbral_puntos: 1
+
+# Candidatos para las próximas campañas (subpestaña Tendencia; panel/modelos.py). Umbrales en config/candidatos.yaml.
+# «{unidades}» y «{meses}»: nuestras unidades y cuántos meses de venta cubren.
+candidatos:
+  recomendado: Recomendado para la próxima campaña
+  no_recomendado: Ahora no
+  stock:
+    verde: "{unidades} unidades: stock para unos {meses} meses de venta."
+    ambar: "{unidades} unidades: stock justo para lo que se vende."
+    rojo: "{unidades} unidades: poco stock para lo que se vende."
+    sin_ventas: "{unidades} unidades y ninguna venta en los últimos meses."
+    sin_stock: Sin unidades en nuestro stock publicado.
+    sin_datos: Sin datos de stock o de ventas.
+  precio:
+    verde: Nuestro precio está en línea con el mercado o por debajo.
+    ambar: Nuestro precio está algo por encima del mercado.
+    rojo: Nuestro precio está claramente por encima del mercado.
+    sin_datos: Sin precio nuestro o del mercado con el que comparar.
+  tendencia:
+    verde: Las búsquedas del modelo suben.
+    ambar: Las búsquedas del modelo se mantienen.
+    rojo: Las búsquedas del modelo bajan.
+    sin_datos: Sin datos de Google Trends del modelo.
+  # Con la descarga de la web de la marca en pausa, el stock y los precios son de su último día
+  datos_del: "Stock y precios del {dia}."
+  en_pausa: "Stock y precios del {dia}: la descarga de la web de la marca está en pausa desde el {pausa}."

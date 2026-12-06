@@ -383,15 +383,16 @@ def crear_app(*, dsn: str | None = None, concesionario: Concesionario | None = N
 
     @app.get("/marketing")
     def vista_marketing(request: Request, tipo: str = "todo", orden: str = "venta", gasto: str = "0",
-                        citas_VN: str = "", citas_VO: str = "", pg=Depends(bd)):
+                        citas_VN: str = "", citas_VO: str = "", pestana: str = "meta", pg=Depends(bd)):
         tipo = tipo if tipo in ("todo", "VN", "VO") else "todo"
+        pestana = pestana if pestana in marketing.PESTANAS else "meta"
         orden = orden if orden in ("venta", "gasto") else "venta"
         escenario = int(gasto) if gasto.lstrip("-").isdigit() and len(gasto) <= 4 else 0
         objetivos = {t: min(int(v), 100_000) for t, v in (("VN", citas_VN), ("VO", citas_VO))
                      if v.isdigit() and int(v) > 0}
         return vista_contrato(request, pg, "marketing", "marketing.html", "_marketing.html", lambda: {
             "d": marketing.datos(pg, app.state.conc, modos_de(request, pg), orden, app.state.hoy(), tipo, escenario,
-                                 objetivos, ejemplo=app.state.modo_ejemplo)})
+                                 objetivos, ejemplo=app.state.modo_ejemplo, pestana=pestana)})
 
     @app.get("/estado-fuentes")
     def estado(request: Request, pg=Depends(bd)):

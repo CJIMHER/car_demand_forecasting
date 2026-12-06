@@ -20,6 +20,14 @@
   reintentos sigue sin datos, el aviso de «Fuente caída» dice qué días faltan; si otra descarga ya los bajó, no avisa.
   `make meta-descargar DESDE=… [HASTA=…]` rellena un periodo a mano. Arreglado: con un error pasajero sin Retry-After,
   la espera se recortaba a 5 minutos.
+- **D. Panel**: Marketing con tres subpestañas (`?pestana=`): **Meta** (comparación anual arriba y «Por mes del lead»
+  debajo), **Google Ads** (con la calidad del clic por campaña de GA4, `panel_gads_campana`) y **Tendencia** (Google
+  Trends y «Candidatos para las próximas campañas»: stock, precio frente a la competencia y tendencia en verde, ámbar o
+  rojo, con umbrales en `config/candidatos.yaml` y frases en `config/mensajes_marketing.yaml`). Ventas, **Modelo a
+  modelo** (oferta y demanda, VN y VO; en VO, al pulsar un modelo, nuestros coches uno a uno). Tabla nueva
+  `panel_modelo` (`ingesta/modelos.py`), migración 0029. Lo que no tiene datos sale «—» con el motivo; si el stock y los
+  precios son viejos por la pausa de la web de la marca, se dice con su fecha. Decisiones:
+  `docs/hitos/hito_1b_canales_pestanas_resumen.md`.
 
 ## 2026-12-04 · Comparación anual por fechas y tipo del gasto de Meta (rama hito-1b-comparacion-anual)
 

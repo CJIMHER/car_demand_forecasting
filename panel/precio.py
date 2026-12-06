@@ -42,6 +42,8 @@ def _fila(v: dict, conc: Concesionario) -> dict:
     return {
         "nombre": nombre, "modelo": v["modelo"], "detalle": detalle, "id": v["id_anuncio"],
         "precio": fmt.euros(v["precio_cents"]), "mediana": fmt.euros(v["mediana_cents"]),
+        "frente": (fmt.porcentaje((v["precio_cents"] / v["mediana_cents"] - 1) * 100, 0, signo=True)
+                   if v["precio_cents"] and v["mediana_cents"] else fmt.GUION),
         "rango": (f"{fmt.euros(v['p25_cents'])} – {fmt.euros(v['p75_cents'])}"
                   if v["p25_cents"] is not None else fmt.GUION),
         "n": fmt.miles(v["n_comparables"]), "nivel": nivel_texto(v["nivel"], conc),

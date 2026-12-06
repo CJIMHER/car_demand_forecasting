@@ -735,6 +735,17 @@ Las semanas siguientes, siempre con `NEGOCIACIONES=`: si no, los leads sin «Id 
 
 Cada semana, `make walcu-agregar` con `NEGOCIACIONES=`, `VENTAS=` y `NEGOCIACIONES_SEMANA=`, y las cuatro cargas.
 
+### 7.24 Canales, sedes, reintentos de Meta y subpestañas
+
+1. En el Mac, con las exportaciones completas de leads (con «ID de Registro») y de negociaciones (del 01-01-2025 a hoy,
+   .xlsx o .csv), el mismo `make walcu-agregar` de 7.23 (cuatro CSV). Mirar en el registro los leads de cada canal y
+   las recuperaciones enlazadas.
+2. Copiar los cuatro CSV a `/opt/cdf/entrada/` y, en el servidor, `make deploy` (migración 0029) y, en este orden,
+   `make walcu-cargar`, `make walcu-etiqueta-cargar`, `make walcu-ventas-cargar` y `make walcu-negociaciones-cargar`.
+3. `make campanas`, `make referencias-gads` y `make precalcular DIA=<hoy>` (rehacen Google Ads con las webs del grupo,
+   la comparación anual, la calidad del clic y el modelo a modelo).
+4. Si falta algún día de Meta: `make meta-descargar DESDE=AAAA-MM-DD`.
+
 ## 8. Día a día
 
 ```bash

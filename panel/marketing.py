@@ -716,12 +716,17 @@ def referencias(pg, origen, tipo: str = "todo") -> dict:
 SEMANAS_PREVISION = 4
 
 
+PESTANAS = {"meta": "Meta", "google_ads": "Google Ads", "tendencia": "Tendencia"}
+
+
 def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, orden: str, hoy: date,
-          tipo: str = "todo", gasto: int = 0, objetivos: dict | None = None, ejemplo: bool = True) -> dict:
+          tipo: str = "todo", gasto: int = 0, objetivos: dict | None = None, ejemplo: bool = True,
+          pestana: str = "meta") -> dict:
     """`gasto`: escenario de gasto de la previsión (% sobre el previsto); `objetivos`: citas objetivo por tipo
     para «cuánto gasto haría falta». `ejemplo`: modo ejemplo explícito; sin él, solo filas reales."""
     from panel import campana_general as cg
     from panel import anual as pan
+    from panel import modelos as pm
     from panel import gads as pg_ads
     from panel import prevision as pp
     org = contrato.origenes(modos, "marketing", ejemplo)
@@ -731,16 +736,22 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, orden: str, 
     return {
         "prevision": pp.marketing(pg, org["prevision"], tipo, gasto, objetivos or {}, SEMANAS_PREVISION,
                                   f"/marketing?tipo={tipo}&orden={orden}", "#marketing"),
-        "tipo": tipo, "orden": orden, "tipos": ng.selector_tipo("/marketing", tipo, "#marketing", f"&orden={orden}"),
+        "tipo": tipo, "orden": orden,
+        "tipos": ng.selector_tipo("/marketing", tipo, "#marketing", f"&orden={orden}&pestana={pestana}"),
         "kpis": kpis(pg, org["kpis"], tipo), "recomendacion": recomendacion(pg, org["recomendacion"], tipo, conc.ciudad),
         "campanas": campanas(pg, org["campanas"], orden, tipo, conc.ciudad),
-        "atencion": atencion(pg, org["atencion"]) if tipo != "VO" else None,
+        "atencion": atencion(pg, org["atencion"]),          # subpestaña Tendencia, en los tres tipos
         "ocasion": ocasion_b,
         "campana_general": cg.bloque(pg, org["campana_general"], tipo),
         "pasadas": pasadas(pg, org["pasadas"], tipo), "origenes": org,
         "trafico": trafico(pg, org["trafico"], tipo),
         "mes": ultimas_semanas(pg, org["mes"], tipo), "referencias": referencias(pg, org["referencias"], tipo),
         "google_ads": pg_ads.marketing(pg, org["google_ads"], tipo, conc),
-        "anual": pan.marketing(pg, org["anual"], tipo),
+        "anual": pan.marketing(pg, org["anual_meta"], tipo),
+        "candidatos": pm.candidatos(pg, org["candidatos"], tipo, conc),
+        "calidad_clic": pm.calidad_clic(pg, org["calidad_clic"], tipo),
+        "pestana": pestana,
+        "pestanas": [{"id": p, "etiqueta": e, "activa": p == pestana, "objetivo": "#marketing",
+                      "url": f"/marketing?tipo={tipo}&pestana={p}"} for p, e in PESTANAS.items()],
         "alertas": pal.bloque_rol(pg, org["alertas"], "marketing", tipo),
     }

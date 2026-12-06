@@ -283,9 +283,9 @@ def test_cada_bloque_de_ejemplo_lleva_su_etiqueta_y_la_vista_la_banda(pg, datos,
             html = cl.get(url).text
             assert BANDA in html, url
             b = bloques(html)
-            # Marketing: «Atención frente a sus rivales» en Todo y VN; en VO, en su lugar, el stock de ocasión
-            esperados = set(contrato.BLOQUES[vista]) - ({"atencion"} if "VO" in url else {"ocasion"}
-                                                        if vista == "marketing" else set())
+            # Marketing: el stock de ocasión, solo en VO (subpestaña Tendencia)
+            esperados = set(contrato.BLOQUES[vista]) - ({"ocasion"} if vista == "marketing" and "VO" not in url
+                                                        else set())
             # El precio de nuestros VO y las salidas de nuestro stock salen del precálculo de Mercado, que aquí
             # es real: no mezclan
             if "precio" in esperados:
@@ -297,13 +297,18 @@ def test_cada_bloque_de_ejemplo_lleva_su_etiqueta_y_la_vista_la_banda(pg, datos,
                 esperados.discard("campana_general")
                 origen, trozo = b["campana_general"]
                 assert origen == "real" and ETIQUETA not in trozo and "Campaña general" in trozo, url
+            # Modelo a modelo y los candidatos: también salen del precálculo de Mercado (real)
+            for nombre in {"modelos", "candidatos"} & esperados:
+                esperados.discard(nombre)
+                origen, trozo = b[nombre]
+                assert origen == "real" and ETIQUETA not in trozo, (url, nombre)
             for nombre in {"salidas", "ventas_kpi"} & esperados:
                 esperados.discard(nombre)
                 origen, trozo = b[nombre]
                 assert origen == "real" and ETIQUETA not in trozo and "Salidas" in trozo, (url, nombre)
             assert esperados <= set(b), (url, esperados - set(b))
             if vista == "marketing":
-                assert ("ocasion" in b) == ("VO" in url) and ("atencion" in b) != ("VO" in url), url
+                assert ("ocasion" in b) == ("VO" in url) and "atencion" in b, url
             for nombre in esperados:
                 origen, trozo = b[nombre]
                 assert origen == "ejemplo" and ETIQUETA in trozo, (url, nombre)
@@ -605,7 +610,7 @@ def test_marketing_atencion_en_todo_y_vn_y_ocasion_en_vo(pg, panel_url, personas
         b = bloques(cl.get(f"/marketing?tipo={tipo}").text)
         assert "atencion" in b and "ocasion" not in b
     b = bloques(cl.get("/marketing?tipo=VO").text)
-    assert "atencion" not in b and "Atención frente a sus rivales" not in b["ocasion"][1]
+    assert "atencion" in b and "Atención frente a sus rivales" not in b["ocasion"][1]       # los dos, en Tendencia
     oc = b["ocasion"][1]
     assert "Ocasión: dónde hay stock que mover" in oc and b["ocasion"][0] == "ejemplo" and ETIQUETA in oc
     objetivo = con_ejemplo.objetivo_antiguedad_dias
@@ -630,7 +635,7 @@ def test_marketing_orden_y_tipo_se_conservan(pg, panel_url, personas, con_ejempl
     cl = dentro(app_con(panel_url), "tecnico")
     html = cl.get("/marketing?tipo=VO&orden=gasto").text
     assert 'href="/marketing?tipo=VO&amp;orden=venta"' in html          # cambiar el orden mantiene el tipo
-    assert 'href="/marketing?tipo=VN&amp;orden=gasto"' in html          # cambiar el tipo mantiene el orden
+    assert 'href="/marketing?tipo=VN&amp;orden=gasto&amp;pestana=meta"' in html      # el tipo mantiene orden y pestaña
     r = cl.get("/marketing?tipo=VN", headers={"HX-Request": "true"})
     assert r.text.lstrip().startswith('<div id="marketing"') and "<html" not in r.text
     html = cl.get("/marketing?tipo=xx&orden=yy").text                   # valores desconocidos: Todo, por venta
@@ -694,7 +699,7 @@ def test_al_sustituir_por_filas_reales_el_bloque_pierde_la_etiqueta(pg, panel_ur
     assert _ve(dire, "/direccion") and BANDA not in html and ETIQUETA not in html
     assert 'href="/direccion"' in html
     # 3. Ventas: el detalle lee dos tablas; con una real, el bloque es real y no mezcla
-    a_real(pg, "panel_riesgo_vehiculo")
+    a_real(pg, "panel_riesgo_vehiculo", "panel_modelo")
     b = bloques(tec.get("/ventas").text)
     assert {n: b[n][0] for n in ("resumen", "lista", "detalle")} == {"resumen": "real", "lista": "real", "detalle": "real"}
     assert "Sin curva de su grupo todavía" in b["detalle"][1] and ETIQUETA not in b["detalle"][1]
@@ -715,7 +720,7 @@ def test_al_sustituir_por_filas_reales_el_bloque_pierde_la_etiqueta(pg, panel_ur
     assert "Sin datos todavía" not in b["kpis"][1]
     assert ">Sin decidir todavía</span>" in b["campanas"][1]            # sin pasar el motor: sin decisión
     a_real(pg, "panel_campana_salud", "panel_recomendacion_modelo", "panel_atencion_relativa",
-           "panel_semana_campana", "panel_campana_resultado")
+           "panel_semana_campana", "panel_campana_resultado", "panel_gads_campana")
     html = dentro(app, "marketing").get("/marketing").text
     assert PENDIENTE not in html and BANDA not in html and ETIQUETA not in html
 

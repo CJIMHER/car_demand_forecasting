@@ -274,20 +274,22 @@ def _app(panel_url):
 def test_panel_con_vn_y_vo_separados(pg, panel_url, personas):  # noqa: F811
     _escenario(pg)
     tec = dentro(_app(panel_url), "tecnico")
-    origen, b = bloques(tec.get("/marketing?tipo=VN").text)["anual"]
+    origen, b = bloques(tec.get("/marketing?tipo=VN").text)["anual_meta"]
     assert origen == "real" and ETIQUETA not in b
     assert "Comparación anual (por fechas): hasta el 5 mar" in b
     assert "Por fechas: negociaciones abiertas y ventas cerradas en el periodo, como en Walcu" in b
-    assert 'data-canal="meta" data-tipo="VN"' in b and 'data-canal="google_ads" data-tipo="VN"' in b
-    assert 'data-tipo="VO"' not in b                                       # solo VN
+    gads = bloques(tec.get("/marketing?tipo=VN").text)["anual_google_ads"][1]       # en su subpestaña
+    assert 'data-canal="meta" data-tipo="VN"' in b and 'data-canal="google_ads" data-tipo="VN"' in gads
+    assert 'data-tipo="VO"' not in b and 'data-canal="google_ads"' not in b       # solo VN y solo Meta
     assert "2025" in b and "2025 hasta el 5 mar" in b and "2026 hasta el 5 mar" in b
     meta_vn = re.search(r'data-canal="meta" data-tipo="VN">(.*?)</table>', b, re.S).group(1)
     venta = re.search(r'data-medida="por_venta">(.*?)</tr>', meta_vn, re.S).group(1)
     assert ">74 €<" in venta                                               # 148 € entre 2 ventas cerradas
     assert "sin asignar a VN ni a VO" in b and "2026 hasta el 5 mar: 20 €" in b
-    assert "según factura" in b
-    todo = bloques(tec.get("/marketing").text)["anual"][1]
-    assert todo.count("<table") == 4 and 'data-canal="google_ads" data-tipo="VO"' in todo
+    assert "según factura" in gads
+    todo = bloques(tec.get("/marketing").text)
+    assert todo["anual_meta"][1].count("<table") == 2 and todo["anual_google_ads"][1].count("<table") == 2
+    assert 'data-canal="google_ads" data-tipo="VO"' in todo["anual_google_ads"][1]
     # Las referencias por cohorte siguen, con su nombre nuevo
     assert "Por mes del lead: qué dieron los leads de cada periodo" in tec.get("/marketing").text
     # Dirección: coste por venta del año en curso por canal y tipo
@@ -304,12 +306,12 @@ def test_bloque_anual_sin_datos_no_ensena_el_ejemplo(pg, panel_url, personas):  
     ejemplo.cargar(pg, HOY, cc.cargar())
     assert pg.execute("SELECT count(*) FROM panel_comparacion_anual WHERE origen = 'ejemplo'").fetchone()[0]
     a_real(pg, "panel_gads_mes")                    # otra tabla real: las vistas se abren y el bloque anual, vacío
-    for ruta in ("/marketing", "/direccion"):
-        origen, b = bloques(dentro(_app(panel_url), "tecnico").get(ruta).text)["anual"]
+    for ruta, nombre in (("/marketing", "anual_meta"), ("/marketing", "anual_google_ads"), ("/direccion", "anual")):
+        origen, b = bloques(dentro(_app(panel_url), "tecnico").get(ruta).text)[nombre]
         assert origen == "" and "Sin datos todavía" in b and ETIQUETA not in b, ruta
     # En el modo ejemplo explícito, sí, con su etiqueta
     app = crear_app(dsn=panel_url, hoy=lambda: HOY, modo_ejemplo=True)
-    origen, b = bloques(dentro(app, "tecnico").get("/marketing").text)["anual"]
+    origen, b = bloques(dentro(app, "tecnico").get("/marketing").text)["anual_meta"]
     assert origen == "ejemplo" and ETIQUETA in b
 
 

@@ -136,6 +136,58 @@
     </section>
   </div>
 
+  {% set mo = d.modelos %}
+  <section aria-labelledby="t-modelos" class="tarjeta seccion"{{ attrs("modelos", mo) }}>
+    <div class="tarjeta-cabeza">
+      <h2 id="t-modelos">Modelo a modelo</h2>
+      {{ marca(mo) }}
+    </div>
+    {% if mo.hay %}
+    {% if mo.datos_del %}<p class="nota motivo" data-datos-del>{{ mo.datos_del }}</p>{% endif %}
+    {% for g in mo.grupos %}
+    <div class="tabla-scroll">
+      <table class="tabla tabla-movil tabla-modelos" data-tipo="{{ g.tipo }}">
+        <caption class="izq">{{ g.nombre }}</caption>
+        <thead>
+          <tr><th scope="col" rowspan="2" class="izq">Modelo</th><th scope="colgroup" colspan="5">Oferta</th><th scope="colgroup" colspan="4">Demanda: 4 semanas / año</th></tr>
+          <tr><th scope="col">Nuestro stock</th><th scope="col">Mercado</th><th scope="col">Nuestro precio</th><th scope="col">Precio del mercado</th><th scope="col">Frente al mercado</th><th scope="col">Leads</th><th scope="col">Negociaciones abiertas</th><th scope="col">Ventas cerradas</th><th scope="col">Tendencia</th></tr>
+        </thead>
+        <tbody>
+          {% for m in g.modelos %}
+          <tr data-modelo="{{ m.modelo }}"{% if m.abierto %} class="abierto"{% endif %}>
+            <th scope="row" class="izq">{% if m.url %}<a href="{{ m.url }}" hx-get="{{ m.url }}" hx-target="#ventas" hx-swap="outerHTML" hx-push-url="true"{% if m.abierto %} aria-expanded="true"{% else %} aria-expanded="false"{% endif %}>{{ m.modelo }}</a>{% else %}{{ m.modelo }}{% endif %}</th>
+            <td data-etiqueta="Nuestro stock">{{ m.stock }}</td><td data-etiqueta="Mercado">{{ m.mercado }}</td>
+            <td data-etiqueta="Nuestro precio">{{ m.precio }}</td><td data-etiqueta="Precio del mercado">{{ m.precio_mercado }}</td>
+            <td data-etiqueta="Frente al mercado">{{ m.frente }}</td>
+            <td data-etiqueta="Leads">{{ m.leads }}</td><td data-etiqueta="Negociaciones abiertas">{{ m.negociaciones }}</td>
+            <td data-etiqueta="Ventas cerradas">{{ m.ventas }}</td><td data-etiqueta="Tendencia">{{ m.tendencia }}</td>
+          </tr>
+          {% if m.abierto %}
+          <tr class="coches-modelo"><td colspan="10" class="izq">
+            {% if m.coches %}
+            <table class="tabla tabla-movil tabla-coches" data-modelo="{{ m.modelo }}">
+              <thead><tr><th scope="col" class="izq">Coche</th><th scope="col">Precio</th><th scope="col">Frente al mercado</th><th scope="col">Días</th><th scope="col" class="izq">Precio provisional</th></tr></thead>
+              <tbody>
+                {% for c in m.coches %}
+                <tr class="precio-{{ c.clase }}"><th scope="row" class="izq"><span class="vehiculo-nombre">{{ c.nombre }}</span><span class="vehiculo-detalle">{{ c.detalle }}</span></th><td data-etiqueta="Precio">{{ c.precio }}</td><td data-etiqueta="Frente al mercado">{{ c.frente }}</td><td data-etiqueta="Días">{{ c.dias }}</td><td data-etiqueta="Precio provisional" class="izq">{{ c.recomendacion }}</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            {% else %}<p class="nota">— Sin coches de este modelo en el precio de nuestros VO (precálculo de Mercado).</p>{% endif %}
+          </td></tr>
+          {% endif %}
+          {% else %}
+          <tr><td colspan="10" class="izq">Ningún modelo con datos.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+    {% for x in mo.motivos %}<p class="nota motivo">{{ x }}</p>{% endfor %}
+    <p class="nota">«—»: sin datos de esa fuente. Precios: mediana de nuestros anuncios y del mercado de la provincia. Leads: los de las campañas del modelo. Negociaciones y ventas: abiertas y cerradas en las 4 últimas semanas{% if mo.hasta %} (hasta el {{ mo.hasta }}){% endif %} y en lo que va de año, como en Walcu. Tendencia: negociaciones de las 4 últimas semanas frente a las 4 anteriores.{% if mo.hay_vo %} En ocasión, pulsa un modelo para ver nuestros coches uno a uno.{% endif %}</p>
+    {% else %}{{ sin_datos() }}{% endif %}
+  </section>
+
   {{ precio_vo(d.precio, "#ventas", pausa) }}
 
   <section aria-labelledby="t-stock-crm" class="tarjeta bloque-stock-crm"{{ attrs("stock_crm", d.stock_crm) }}>

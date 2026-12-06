@@ -31,7 +31,7 @@ TABLAS = (
     "panel_campana_resultado", "panel_trafico_canal_dia", "panel_campana_semana", "panel_referencia_meta",
     "panel_campana_otra_marca", "panel_precio_vo", "panel_salidas_stock",
     "panel_prevision_modelo", "panel_prevision_semana", "panel_ventas_crm", "panel_campana_general",
-    "panel_gads_mes", "panel_gads_etiqueta", "panel_comparacion_anual",
+    "panel_gads_mes", "panel_gads_etiqueta", "panel_comparacion_anual", "panel_modelo", "panel_gads_campana",
 )
 
 # Tablas del motor de alertas (migración 0009) con el mismo formato (dia, origen, calculado_at). No
@@ -74,6 +74,7 @@ BLOQUES: dict[str, dict[str, tuple[str, ...]]] = {
         "precio": ("panel_precio_vo",),             # precio provisional de nuestros VO (analitica/precio.py)
         "salidas": ("panel_salidas_stock",),        # salidas de las últimas 4 semanas, un coche por fila
         "stock_crm": ("panel_stock_vehiculo",),     # stock VO completo del CRM, con su fecha de entrada real
+        "modelos": ("panel_modelo",),               # modelo a modelo: oferta y demanda (ingesta/modelos.py)
     },
     "marketing": {
         # Tarjetas de arriba: Meta y Walcu por semanas (como las tarjetas de campaña y las reglas)
@@ -90,8 +91,13 @@ BLOQUES: dict[str, dict[str, tuple[str, ...]]] = {
         "referencias": ("panel_referencia_meta",),  # referencias históricas de coste (por año)
         # Google Ads: facturas y Walcu por mes, y la etiqueta UTM de los leads de la web (ingesta/gads.py)
         "google_ads": ("panel_gads_mes", "panel_gads_etiqueta"),
-        # Comparación anual por fechas: año anterior frente al año en curso (ingesta/comparacion_anual.py)
-        "anual": ("panel_comparacion_anual",),
+        # Comparación anual por fechas: año anterior frente al año en curso (ingesta/comparacion_anual.py), arriba de
+        # las subpestañas Meta y Google Ads
+        "anual_meta": ("panel_comparacion_anual",),
+        "anual_google_ads": ("panel_comparacion_anual",),
+        # Subpestaña Google Ads: calidad del clic por campaña (GA4); subpestaña Tendencia: candidatos por modelo
+        "calidad_clic": ("panel_gads_campana",),
+        "candidatos": ("panel_modelo",),
         "prevision": ("panel_prevision_modelo",),   # previsión 4 semanas, con escenarios de gasto (analitica/prevision.py)
         "alertas": ALERTAS,
     },

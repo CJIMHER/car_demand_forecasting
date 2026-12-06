@@ -14,7 +14,10 @@ Un mes son las semanas ISO cuyo jueves cae en él. Está completo si Walcu se ca
 no es posterior a la última factura cargada (de después no se sabe la inversión: no es 0). Las citas y las ventas van
 a la semana del lead (cohorte): provisionales hasta los plazos de config/campanas_walcu.yaml.
 
-Rehace panel_gads_mes y panel_gads_etiqueta (contrato del panel); lo llama referencias_meta.actualizar (cargas de
+Calidad del clic (GA4): por campaña de Google Ads, sesiones, interacción y eventos de lead del último trimestre de
+GA4 por grupo de canal (panel_gads_campana).
+
+Rehace panel_gads_mes, panel_gads_etiqueta y panel_gads_campana (contrato del panel); lo llama referencias_meta.actualizar (cargas de
 Walcu, descargas de Meta y GA4) y las cargas de facturas y etiquetas.
 """
 
@@ -180,6 +183,45 @@ def inversion(pg: psycopg.Connection) -> dict[Clave, tuple[int, str]]:
     return salida
 
 
+# --------------------------------------------------------------------------- calidad del clic (GA4)
+
+SEMANAS_CLIC = 13                    # un trimestre: las últimas semanas cargadas de GA4 por grupo de canal
+CLIC = ("sesiones", "sesiones_interaccion", "tiempo_interaccion", "eventos_lead")
+LEADS_GA4 = ("lead_nuevos", "lead_segunda_mano", "solicitar_informacion", "click_llamada_email")
+RESTO = "(resto de campañas)"
+TODAS = "(todas las de Google Ads)"
+
+
+def calidad_clic(pg: psycopg.Connection, cfg: Config) -> tuple[date | None, date | None, list[tuple]]:
+    """Por campaña de Google Ads y tipo, de las últimas 13 semanas cargadas de GA4 (ga4_gads_campana_semana): sesiones,
+    con interacción, segundos de interacción y eventos de lead. Las de menos sesiones que sesiones_minimas_campana
+    (config/google_ads.yaml) van juntas; y una fila con el grupo google_ads entero."""
+    semanas = [s for (s,) in pg.execute("SELECT semana FROM ga4_intencion_carga_vigente WHERE con_grupos ORDER BY 1")]
+    semanas = semanas[-SEMANAS_CLIC:]
+    if not semanas:
+        return None, None, []
+    leads = " + ".join(LEADS_GA4)
+    sumas: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0] * len(CLIC))
+    for vista, clave, filtro in (("ga4_gads_campana_semana_vigente", "campana", ""),
+                                 ("ga4_canal_semana_vigente", f"'{TODAS}'", "AND canal = 'google_ads'")):
+        for t, c, *v in pg.execute(f"""SELECT tipo, {clave}, sum(sesiones), sum(sesiones_interaccion),
+                                              sum(tiempo_interaccion), sum({leads}) FROM {vista}
+                                       WHERE semana = ANY(%s) AND tipo IN ('VN', 'VO') {filtro} GROUP BY 1, 2""",
+                                    (semanas,)):
+            a = sumas[(t, c)]
+            for i, x in enumerate(v):
+                a[i] += float(x or 0)
+    minimo = int(cfg.informe.get("sesiones_minimas_campana", 30))
+    juntas: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0] * len(CLIC))
+    for (t, c), v in sumas.items():
+        destino = juntas[(t, RESTO if c != TODAS and v[0] < minimo else c)]
+        for i, x in enumerate(v):
+            destino[i] += x
+    filas = [(t, c, *(round(x, 1) if i == 2 else int(round(x)) for i, x in enumerate(v)))
+             for (t, c), v in sorted(juntas.items()) if v[0] > 0]
+    return semanas[0], semanas[-1] + timedelta(days=6), filas
+
+
 # --------------------------------------------------------------------------- tablas del panel
 
 def actualizar(pg: psycopg.Connection, conc: cc.Concesionario | None = None, cfg: Config | None = None) -> dict:
@@ -217,7 +259,13 @@ def actualizar(pg: psycopg.Connection, conc: cc.Concesionario | None = None, cfg
         por_etiqueta = [(q, t, e, *(v[c] for c in CAMPOS), (q, t) not in abiertas)
                         for (q, t, e), v in sorted(sumas.items())]
     dia = max([*carga_w.values(), *carga_e.values()], default=None)
+    desde_c, hasta_c, clic = calidad_clic(pg, cfg)
     with pg.transaction(), pg.cursor() as cur:
+        cur.execute("DELETE FROM panel_gads_campana WHERE origen = 'real'")
+        if clic:
+            cur.executemany("INSERT INTO panel_gads_campana (dia, origen, desde, hasta, tipo, campana, "
+                            f"{', '.join(CLIC)}) VALUES (%s, 'real', %s, %s, %s, %s, %s, %s, %s, %s)",
+                            [(hasta_c, desde_c, hasta_c, *f) for f in clic])
         for tabla, cols, datos in (
                 ("panel_gads_mes", ("mes", "tipo", "inversion_cents", "fuente_inversion", *CAMPOS, "citas_completas",
                                     "ventas_completas", "madura"), filas),
@@ -226,7 +274,8 @@ def actualizar(pg: psycopg.Connection, conc: cc.Concesionario | None = None, cfg
             if datos:
                 cur.executemany(f"INSERT INTO {tabla} (dia, origen, {', '.join(cols)}) VALUES (%s, 'real', "
                                 f"{', '.join(['%s'] * len(cols))})", [(dia, *f) for f in datos])
-    return {"meses": len({f[0] for f in filas}), "trimestres": len({f[0] for f in por_etiqueta})}
+    return {"meses": len({f[0] for f in filas}), "trimestres": len({f[0] for f in por_etiqueta}),
+            "campanas_ga4": len(clic)}
 
 
 # --------------------------------------------------------------------------- lectura (panel e informe)
