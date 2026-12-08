@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-from alertas import resumen_direccion as rd
 from analitica import direccion as ad
 from ingesta import conectores as cx
 from ingesta import direccion as idir
@@ -80,6 +79,7 @@ def test_valores_iniciales_en_la_configuracion_no_en_el_codigo():
     assert CFG.iniciales[("coste_fijo", "VN")] == 1483 and CFG.iniciales[("presupuesto", "VO")] == 2500
     raiz = Path(__file__).resolve().parent.parent
     for f in ("analitica/direccion.py", "panel/direccion_pestanas.py", "alertas/resumen_direccion.py",
+              "alertas/mensajes_direccion.py", "alertas/comando_resumen.py",
               "infra/migraciones/versions/0030_direccion.py"):
         texto = (raiz / f).read_text(encoding="utf-8")
         for cifra in ("3300", "1545", "1483", "2500"):
@@ -471,58 +471,4 @@ def test_vendedores_y_formulario_no_salen_a_otros_roles(pg):
     assert d["vendedores"] is not None and d["parametros"] is not None
 
 
-# ================================================================== 8. resumen de los lunes
-
-class Telegram:
-    def __init__(self):
-        self.enviados = []
-
-    def __call__(self, texto, chat_id=None):
-        self.enviados.append((texto, chat_id))
-        return 1
-
-
-def _cargar_meses(pg, ms: ad.Meses):
-    for f in ms.de.values():
-        cols = list(idir.COLUMNAS)
-        pg.execute(f"INSERT INTO panel_direccion_mes (dia, origen, {', '.join(cols)}) VALUES (%s, 'real', "
-                   f"{', '.join(['%s'] * len(cols))})", (ms.corte, *(f[c] for c in cols)))
-
-
-def test_resumen_de_los_lunes(pg):
-    _cargar_meses(pg, _ms_avisos())
-    lunes = date(2026, 12, 7)
-    tg = Telegram()
-    entorno = {"TELEGRAM_CHAT_DIRECCION": "-100dir", "TELEGRAM_CHAT_ID": "-100tec"}
-    assert rd.enviar(pg, HOY, enviar_fn=tg, entorno=entorno) == "hoy no es lunes: sin resumen"
-    assert rd.enviar(pg, lunes, enviar_fn=tg, entorno=entorno) == "enviado"
-    texto, chat = tg.enviados[0]
-    lineas = texto.splitlines()
-    assert chat == "-100dir" and len(lineas) <= 10
-    assert lineas[0] == "Dirección · semana del 07-12"
-    assert sum(1 for x in lineas if x.startswith("• ")) == 3                       # los tres avisos
-    assert lineas[1].startswith("• VN: ") and lineas[1].endswith("→ Ventas")
-    vn = next(x for x in lineas if x.startswith("VN: "))
-    for parte in ("ventas del mes 0 de 8", "previsión a fin de mes", "gasto del año 67.486 € de 55.000 €",
-                  "retorno de los 3 últimos meses"):
-        assert parte in vn, parte
-    assert any(x.startswith("VO: ") for x in lineas)
-    assert rd.enviar(pg, lunes, enviar_fn=tg, entorno=entorno) == "el resumen de hoy ya se envió"
-    assert pg.execute("SELECT que, rol, destino, estado FROM alertas_salida").fetchall() == [
-        ("resumen", "direccion", "direccion", "enviado")]
-    # Sin chat de Dirección, al del técnico con el destinatario delante
-    tg2 = Telegram()
-    rd.enviar(pg, lunes, forzar=True, enviar_fn=tg2, entorno={"TELEGRAM_CHAT_ID": "-100tec"})
-    assert tg2.enviados[0][0].startswith("[Para dirección] Dirección") and tg2.enviados[0][1] == "-100tec"
-
-
-def test_resumen_sin_datos_no_envia(pg):
-    tg = Telegram()
-    assert rd.enviar(pg, date(2026, 12, 7), enviar_fn=tg, entorno={}) == "sin datos de Dirección: sin resumen"
-    assert not tg.enviados
-
-
-def test_el_lunes_va_con_la_tarea_de_alertas():
-    raiz = Path(__file__).resolve().parent.parent
-    assert "python -m alertas.resumen_direccion" in (raiz / "infra/jobs/tarea.sh").read_text()
-    assert "15 9 * * * cdf /app/infra/jobs/tarea.sh alertas" in (raiz / "infra/jobs/crontab").read_text()
+# Los mensajes de Telegram de Dirección (resumen semanal, cierre de mes, avisos y /resumen): tests/test_telegram_direccion.py

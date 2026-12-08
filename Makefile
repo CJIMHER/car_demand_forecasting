@@ -135,8 +135,8 @@ cargar: ## Carga ahora lo nuevo de los scrapers (lo mismo que el cron de las 08:
 alertas: ## Motor de alertas y envío por Telegram por rol (cron 09:15); SIN_TELEGRAM=1 calcula sin enviar
 	$(JOBS) python -m alertas.motor $${SIN_TELEGRAM:+--sin-telegram} $${DIA:+--dia $$DIA}
 
-resumen-direccion: ## Resumen de Dirección por Telegram (sale solo los lunes con las alertas): make resumen-direccion [FORZAR=1] [SIN_TELEGRAM=1]
-	$(JOBS) python -m alertas.resumen_direccion $${FORZAR:+--forzar} $${SIN_TELEGRAM:+--sin-telegram}
+resumen-direccion: ## Mensajes de Dirección por Telegram (salen solos con las alertas): make resumen-direccion [FORZAR=semanal|cierre] [SIN_TELEGRAM=1] [HOY=AAAA-MM-DD]
+	$(JOBS) python -m alertas.resumen_direccion $${FORZAR:+--forzar $$FORZAR} $${SIN_TELEGRAM:+--sin-telegram} $${HOY:+--hoy $$HOY}
 
 meta: ## Descarga de Meta (cron 06:00): los últimos 7 días; sin credenciales no hace nada
 	$(JOBS) python -m ingesta.meta

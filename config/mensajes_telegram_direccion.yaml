@@ -1,0 +1,124 @@
+# Mensajes de Telegram al grupo de Dirección (alertas/mensajes_direccion.py): resumen semanal de los lunes, cierre de
+# mes del día 1, avisos puntuales cuando un indicador pasa a rojo y la respuesta a /resumen.
+#
+# Pensados para no tener que abrir el panel:
+# - formato HTML de Telegram (<b>, <i>, <a href>); como mucho telegram.maximo_lineas líneas (config/direccion.yaml);
+# - la primera línea es la conclusión;
+# - VN y VO siempre por separado;
+# - cada cifra frente al objetivo o al presupuesto; el retorno, como «cada euro devuelve X €»;
+# - cada decisión con quién la lleva;
+# - sin fórmulas ni jerga; los círculos, solo como semáforo; el enlace al panel, al final.
+#
+# Los huecos entre llaves los rellena el código con cifras ya escritas («5.000 €», «2,8 €», «72 %»), escapadas para
+# HTML. Los umbrales del semáforo están en config/direccion.yaml (telegram.semaforo).
+
+semaforo:
+  verde: "🟢"
+  ambar: "🟡"
+  rojo: "🔴"
+
+responsables:
+  marketing: Marketing
+  ventas: Ventas
+  direccion: Dirección
+
+canales:
+  meta: Meta
+  google_ads: Google Ads
+
+# Primera línea: cómo va cada tipo frente a su objetivo del mes y cuántas cosas hay que decidir
+conclusion:
+  ventas:
+    verde: "{tipo} va camino del objetivo"
+    ambar: "{tipo} va justo para el objetivo"
+    rojo: "{tipo} no llega al objetivo a este ritmo"
+    sin_datos: "{tipo} sin previsión todavía"
+  decisiones:
+    "0": "Nada que decidir."
+    "1": "Una cosa que decidir."
+    varias: "{n} cosas que decidir."
+  union: "{vn}; {vo}. {decisiones}"
+
+# Resumen semanal (lunes) y respuesta a /resumen (estado del día): el mismo mensaje
+situacion:
+  ventas: "<b>{tipo}</b> {semaforo} Ventas de {mes}: {ventas} de {objetivo}; se esperan {previstas} ({probabilidad} de llegar)"
+  dinero: "{semaforo_gasto} Gasto del año: {gasto} de {presupuesto} · {semaforo_roi} cada euro de marketing devuelve {devuelve} (3 últimos meses)"
+  dinero_sin_anio: "{semaforo_roi} Cada euro de marketing devuelve {devuelve} (3 últimos meses)"
+  decidir: "<b>Qué decidir</b>"
+
+# Avisos de «Hoy hay que decidir» (rojo), en lenguaje llano
+avisos:
+  gasto: "{tipo}: el gasto del año va un {pct} por encima del presupuesto ({gasto} de {presupuesto})."
+  ventas_mes: "{tipo}: {probabilidad} de llegar al objetivo de {mes} (se esperan {previstas} de {objetivo})."
+  ventas_tres: "{tipo}: los 3 últimos meses, {ventas} ventas de {objetivo}."
+  ventas_tres_despues: "Los 3 últimos meses, {ventas} de {objetivo}."
+  canal_revisar: "{canal} {tipo}: cada euro devuelve {devuelve} en los 3 últimos meses."
+  canal_parar: "{canal} {tipo}: cada euro devuelve {devuelve} en los 3 últimos meses; cuesta más de lo que deja."
+  gads_sin_citas: "Google Ads {tipo}: {gasto} en {mes} y ninguna cita."
+  stock_vo: "VO: {n} coches llevan más de {dias} días en stock (el que más, {maximo})."
+  linea: "{semaforo} {texto} {que_hacer} → <b>{responsable}</b>"
+
+que_hacer:
+  gasto: Revisar qué campañas se llevan el gasto de más o ajustar el presupuesto.
+  ventas: Repasar las negociaciones abiertas y decidir si se invierte más en lo que mejor rinde.
+  canal_revisar: Revisar sus campañas antes de seguir invirtiendo lo mismo.
+  canal_parar: Pararlo o rehacerlo.
+  gads_sin_citas: Revisar las campañas y la web a la que llevan.
+  stock_vo: Revisar su precio o pedir una campaña.
+  motor: Ver el detalle en el panel.
+
+# Aviso puntual: un indicador acaba de pasar a rojo
+puntual:
+  conclusion: "{semaforo} {texto}"
+  que_hacer: "Qué hacer: {que_hacer} → <b>{responsable}</b>"
+  tipo: "<b>{tipo}</b>: ventas de {mes}, {ventas} de {objetivo} · gasto del año, {gasto} de {presupuesto}"
+  tipo_sin_anio: "<b>{tipo}</b>: ventas de {mes}, {ventas} de {objetivo}"
+
+# Cierre de mes (día 1): resultado del mes que acaba de cerrar
+cierre:
+  resultado:
+    verde: "{tipo} cumple el objetivo ({ventas} de {objetivo})"
+    ambar: "{tipo} se queda cerca del objetivo ({ventas} de {objetivo})"
+    rojo: "{tipo} se queda lejos del objetivo ({ventas} de {objetivo})"
+    sin_datos: "{tipo} sin datos de ventas"
+  conclusion: "{mes}: {vn}; {vo}."
+  ventas: "<b>{tipo}</b> {semaforo} Ventas: {ventas} de {objetivo} · {semaforo_gasto} gasto: {gasto} de {presupuesto}"
+  retorno: "Cada euro devuelve: {canales} · en total, {total}"
+  retorno_canal: "{canal} {devuelve} {semaforo}"
+  funciono: "<b>Funcionó:</b> {lista}."
+  funciono_item: "{canal} en {tipo} (cada euro devolvió {devuelve})"
+  funciono_nada: "<b>Funcionó:</b> ningún canal llegó a devolver {verde} por euro."
+  no_funciono: "<b>No funcionó:</b> {lista}."
+  no_funciono_nada: "<b>No funcionó:</b> nada por debajo de lo esperado."
+  propuesta: "<b>Propuesta para {mes}</b>"
+  propuesta_invertir: "{tipo}: invertir unos {extra} más en {canal} para llegar a {objetivo} ventas → <b>{responsable}</b>"
+  propuesta_invertir_tope: "{tipo}: ni con el doble del presupuesto ({extra} más en {canal}) es seguro llegar a {objetivo}; repasar las negociaciones abiertas → <b>{responsable}</b>"
+  propuesta_ventas: "{tipo}: {probabilidad} de llegar a {objetivo}; repasar las negociaciones abiertas → <b>{responsable}</b>"
+  propuesta_canal: "{tipo}: pararlo o rehacer {canal} antes de seguir invirtiendo lo mismo → <b>{responsable}</b>"
+  propuesta_mantener: "{tipo}: mantener la inversión; {probabilidad} de llegar a {objetivo} → <b>{responsable}</b>"
+  incompleto: "<i>Datos hasta el {fecha}: el mes aún no está completo.</i>"
+
+# /resumen sin datos todavía
+sin_datos: Sin datos de Dirección todavía.
+
+# Última línea de todos
+pie:
+  con_enlace: 'Datos hasta el {fecha} · <a href="{url}">Abrir Dirección</a>'
+  sin_enlace: "Datos hasta el {fecha}."
+  ruta: /direccion
+  # Sin chat de Dirección, el mensaje va al del técnico con esto delante
+  para_otro: "[Para dirección]"
+
+meses:
+  - enero
+  - febrero
+  - marzo
+  - abril
+  - mayo
+  - junio
+  - julio
+  - agosto
+  - septiembre
+  - octubre
+  - noviembre
+  - diciembre

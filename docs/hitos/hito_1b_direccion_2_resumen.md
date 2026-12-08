@@ -68,12 +68,33 @@ por semana de cierre, con las mismas exclusiones); `make walcu-vendedores-cargar
 Estadísticas, solo para dirección y técnico: citas por venta de cada vendedor, 3 últimos meses y año, frente a la media
 del equipo (total de citas ÷ total de ventas).
 
-## 4. Resumen de los lunes
+## 4. Mensajes de Telegram para Dirección
 
-`alertas/resumen_direccion.py`, después del motor de alertas de las 09:15 (`infra/jobs/tarea.sh alertas`); solo los
-lunes y una vez por día. Cabecera, los avisos (como mucho tres) y una línea por tipo con ventas del mes frente al
-objetivo, previsión de fin de mes, gasto del año frente al presupuesto y retorno de los 3 últimos meses: 6 líneas (como
-mucho 10). Queda en `alertas_salida`.
+Para no tener que abrir el panel. Plantillas en `config/mensajes_telegram_direccion.yaml` (HTML de Telegram, como mucho
+12 líneas, `telegram.maximo_lineas`); composición en `alertas/mensajes_direccion.py`, con los mismos cálculos que el
+panel. En todos: la primera línea es la conclusión, VN y VO en líneas distintas, cada cifra frente a su objetivo o
+presupuesto, el retorno como «cada euro devuelve X €», cada decisión con «→ quién», los círculos 🟢 🟡 🔴 solo como
+semáforo y, al final, «Datos hasta el …» con el enlace a Dirección.
+
+| Mensaje | Cuándo | Qué lleva |
+| --- | --- | --- |
+| Resumen semanal | lunes, 09:15 | conclusión; por tipo, ventas del mes frente al objetivo con la previsión y su probabilidad, gasto del año frente al presupuesto y cuánto devuelve cada euro (3 últimos meses); qué decidir (como mucho tres) |
+| Cierre de mes | día 1, 09:15 | conclusión del mes cerrado; por tipo, ventas frente al objetivo, gasto frente al presupuesto y cuánto devuelve cada euro por canal y en total; qué funcionó, qué no y la propuesta para el mes que empieza, con quién la lleva |
+| Aviso puntual | cada día, 09:15, si un indicador pasa a rojo | el aviso, qué hacer y quién, y cómo va cada tipo |
+| /resumen | cuando se escribe en el grupo de Dirección (respuesta en ≤ 5 minutos) | lo mismo que el resumen semanal, con los datos del día |
+
+Semáforo (`telegram.semaforo`): el rojo es el mismo umbral que da el aviso en «Hoy hay que decidir»; el verde, ventas
+con un 80 % o más de llegar, gasto dentro del presupuesto y cada euro devolviendo 2 € o más.
+
+Avisos puntuales: los indicadores son los avisos propios de «Hoy hay que decidir» (`gasto:VN`, `ventas:VO`,
+`canal:meta:VO`, `gads_sin_citas:VN`, `stock_vo:VO`…). Cada día se anota si cada uno está en rojo
+(`direccion_indicador_estado`). Se avisa de uno en rojo del que no se ha avisado desde que entró en rojo (en un aviso o
+en el resumen semanal), como mucho `maximo_al_dia` (1) al día, el de más euros en juego primero. Si sale del rojo y
+vuelve a entrar, se avisa otra vez.
+
+/resumen: `alertas/comando_resumen.py` cada 5 minutos (`tarea.sh comandos`). getUpdates desde el último leído;
+contesta una vez por consulta si alguno es /resumen (o /resumen@bot) del chat de Dirección y de hace menos de 30
+minutos. De cada mensaje leído guarda solo su número, si era /resumen y si venía de Dirección.
 
 ## Comprobado
 
@@ -88,6 +109,12 @@ mucho 10). Queda en `alertas_salida`.
 - Escenario del encargo (gasto VN un 23 % por encima, 18 de 24, Meta VO por debajo del 50 %): salen los tres avisos, en
   orden de euros.
 
+- Mensajes de Telegram con datos sintéticos (`tests/test_telegram_direccion.py`): cada plantilla cumple las reglas
+  (≤ 12 líneas, HTML de Telegram cerrado, VN y VO en líneas distintas, solo círculos de semáforo, sin fórmulas, enlace al
+  final); un aviso al día (el de más euros), sin repetirlo mientras siga en rojo y otra vez si sale y vuelve a entrar; el
+  resumen semanal cuenta como avisado; /resumen solo contesta en el chat de Dirección, una vez, y no si es antiguo, está
+  desactivado o no hay chat.
+
 ## No comprobado
 
 - El gasto diario de Meta de 2026 (no está en `~/cdf_walcu` por días): el ROI de Meta y el aviso de Meta VO con los
@@ -96,6 +123,9 @@ mucho 10). Queda en `alertas_salida`.
   (`~/cdf_privado` está vacío).
 - Los días de nuestro stock y la rotación de la competencia: hace falta `make precalcular DIA=2026-11-25` en el servidor.
 - El panel con datos reales del servidor.
+- Los mensajes en el Telegram real: no se ha enviado nada (las pruebas lo prohíben). Que Telegram acepte el HTML, el
+  aspecto en el móvil y que el bot reciba /resumen en el grupo (tiene que estar en él; con el modo privacidad del bot,
+  Telegram le pasa igualmente los comandos) solo se ven en el servidor.
 
 ## Decisiones tomadas sin preguntar
 
@@ -128,10 +158,27 @@ mucho 10). Queda en `alertas_salida`.
   bloque lo necesita. Solo lo ven dirección y técnico. Ni teléfonos ni correos (la carga los rechaza).
 - **Cargar facturas de Google Ads** rehace ahora todas las referencias (antes, solo Google Ads), para que Dirección y la
   comparación anual no esperen al día siguiente.
-- **Resumen de los lunes** en la misma tarea de las 09:15, después del motor, para llevar los avisos del día.
+- **Mensajes de Dirección** en la misma tarea de las 09:15, después del motor, para llevar los avisos del día; el cierre
+  de mes, antes del resumen semanal si un lunes es día 1 (salen los dos).
+- **Avisos puntuales solo de los indicadores propios** de «Hoy hay que decidir»; los del motor de alertas, no, porque ya
+  llegan cada día con las alertas de su rol.
+- **Rojo o no**: un indicador cambia de estado cuando entra o sale del rojo; pasar de «revisar» a «pararlo» en un canal
+  no es un cambio (sigue en rojo).
+- **Un aviso que va en el resumen semanal cuenta como avisado**, para no repetirlo el mismo lunes.
+- **Primer día**: lo que ya esté en rojo se avisa, uno al día, de más a menos euros.
+- **Propuesta del cierre**: si la previsión del mes que empieza da menos del 50 % de llegar, invertir lo que falte en el
+  canal que mejor rinde (Dirección) o, si ni con el doble del presupuesto, repasar negociaciones (Ventas); si no, rehacer
+  el canal que no funcionó (Marketing); si no, mantener (Dirección). Quién lleva cada una, en `telegram.propuestas`.
+- **Qué funcionó y qué no**, en el cierre: los canales del mes en verde (cada euro devuelve 2 € o más) y en rojo, como
+  mucho dos de cada.
+- **Retorno total** = con el coste fijo («cada euro de marketing»); el de cada canal, sin él, como en el panel.
+- **/resumen**: activo por defecto (`telegram.comando_resumen.activo: true`); no contesta a un /resumen de hace más de 30
+  minutos (si `cdf_jobs` estuvo parado); varios en una consulta, una respuesta. Sin `TELEGRAM_CHAT_DIRECCION`, ni lee.
+- **El enlace al panel** sale de `PANEL_DOMINIO`, que ahora también reciben las tareas de cron; sin él, no hay enlace.
+- **Tablas nuevas en la migración 0030** (aún sin desplegar) en vez de una 0031.
 
 ## Cómo se prueba
 
-    .venv/bin/python -m pytest tests/test_direccion.py
+    .venv/bin/python -m pytest tests/test_direccion.py tests/test_telegram_direccion.py
 
 Puesta en marcha: `infra/deploy.md`, 7.25.

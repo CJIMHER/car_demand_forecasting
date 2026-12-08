@@ -23,8 +23,20 @@
   stock; `panel_mercado_modelo`, la rotación de la competencia.
 - **Vendedores**: `make walcu-agregar … VENDEDORES=…` escribe `walcu_vendedor_semana` (semana, vendedor, tipo,
   negociaciones, vendidas) con las mismas exclusiones; `make walcu-vendedores-cargar FICHERO=…`.
-- **Resumen de los lunes por Telegram** al grupo de Dirección (09:15, tras el motor de alertas; como mucho 10 líneas):
-  los avisos y cuatro cifras por tipo. `make resumen-direccion [FORZAR=1] [SIN_TELEGRAM=1]`.
+- **Mensajes de Telegram para Dirección**, pensados para no tener que abrir el panel (grupo `TELEGRAM_CHAT_DIRECCION`;
+  plantillas en `config/mensajes_telegram_direccion.yaml`, HTML de Telegram, como mucho 12 líneas, la conclusión
+  primero, VN y VO por separado, cada cifra frente al objetivo o al presupuesto, el retorno como «cada euro devuelve
+  X €», cada decisión con quién la lleva, círculos solo como semáforo y el enlace al panel al final):
+  - **resumen semanal** los lunes a las 09:15;
+  - **cierre de mes** el día 1 a las 09:15: resultado frente al objetivo, cuánto devuelve cada euro por canal, qué
+    funcionó, qué no y la propuesta para el mes que empieza;
+  - **avisos puntuales** cuando un indicador de «Hoy hay que decidir» pasa a rojo: como mucho uno al día, sin repetirlo
+    mientras siga en rojo (`direccion_indicador_estado`) y con lo enviado en `alertas_salida`;
+  - **/resumen** en el grupo de Dirección (solo ese chat): `cdf_jobs` consulta Telegram cada 5 minutos (getUpdates,
+    `telegram_actualizacion` sin textos ni personas) y contesta con el estado del día. Se activa en
+    `config/direccion.yaml` (`telegram.comando_resumen.activo`).
+  `make resumen-direccion [FORZAR=semanal|cierre] [SIN_TELEGRAM=1] [HOY=…]`. Las tareas de cron reciben `PANEL_DOMINIO`
+  para el enlace.
 - Cargar facturas de Google Ads rehace ahora también la comparación anual y Dirección (antes, solo Google Ads).
 - Decisiones: `docs/hitos/hito_1b_direccion_2_resumen.md`.
 

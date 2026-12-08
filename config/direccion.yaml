@@ -71,6 +71,34 @@ prediccion:
   meses_media: 3                 # Google Ads y otros canales: media de los 3 últimos meses cerrados
   tope_presupuestos: 2           # la inversión extra no pasa del doble del presupuesto del mes
 
-# Resumen de los lunes por Telegram (grupo de Dirección, TELEGRAM_CHAT_DIRECCION)
-resumen:
-  maximo_lineas: 10
+# Mensajes de Telegram al grupo de Dirección (TELEGRAM_CHAT_DIRECCION; alertas/resumen_direccion.py y
+# alertas/comando_resumen.py). Los textos, en config/mensajes_telegram_direccion.yaml.
+telegram:
+  maximo_lineas: 12
+  # Semáforo de cada cifra (verde, ámbar, rojo). El rojo es el mismo umbral que da el aviso en «Hoy hay que decidir»
+  # (avisos, arriba): ventas por debajo de avisos.ventas.probabilidad_minima, gasto más de avisos.gasto.por_encima_pct
+  # por encima, retorno de un canal por debajo de avisos.canal.revisar_por_debajo_pct.
+  semaforo:
+    ventas_verde_desde: 0.8      # probabilidad de llegar al objetivo del mes: verde desde el 80 %
+    mes_ambar_desde_pct: 80      # mes cerrado: ámbar desde el 80 % del objetivo (verde si se llega), rojo por debajo
+    roi_verde_desde_pct: 100     # retorno: verde desde el 100 % (cada euro devuelve 2 €), ámbar hasta el de «revisar»
+  # Resumen semanal: los lunes. Cierre de mes: el día 1. Los dos con la tarea de alertas de las 09:15.
+  semanal: true
+  cierre_mes: true
+  # Avisos puntuales: cuando un indicador de «Hoy hay que decidir» pasa a rojo. Como mucho `maximo_al_dia` al día (el
+  # de más euros en juego primero; los demás, los días siguientes) y no se repite mientras siga en rojo. Los avisos
+  # del motor de alertas no: ya llegan con las alertas de cada rol.
+  avisos_puntuales:
+    activo: true
+    maximo_al_dia: 1
+  # /resumen en el grupo de Dirección (solo en ese chat): cdf_jobs consulta Telegram cada 5 minutos (getUpdates) y
+  # contesta con el estado del día. Con «false», no se consulta Telegram.
+  comando_resumen:
+    activo: true
+    antiguedad_maxima_minutos: 30   # un /resumen más antiguo (cdf_jobs parado, por ejemplo) no se contesta
+  # Quién lleva cada propuesta del cierre de mes: invertir más, repasar negociaciones, rehacer un canal o mantener
+  propuestas:
+    invertir: direccion
+    ventas: ventas
+    canal: marketing
+    mantener: direccion

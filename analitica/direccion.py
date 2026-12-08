@@ -58,7 +58,8 @@ class Config:
     intervalo: float
     meses_media: int
     tope_presupuestos: float
-    maximo_lineas: int
+    maximo_lineas: int                                 # mensajes de Telegram de Dirección
+    telegram: dict                                     # semáforo, avisos puntuales y /resumen
 
 
 def ruta() -> Path:
@@ -78,7 +79,11 @@ def _config(fichero: str) -> Config:
         c = Config(iniciales, str(cfg.get("gasto_frente_a_presupuesto") or "medios"), av,
                    float(cfg["coste_por_venta"]["ambar_pct"]), int(pr["simulaciones"]), int(pr["semilla"]),
                    float(pr["intervalo"]), int(pr["meses_media"]), float(pr["tope_presupuestos"]),
-                   int(cfg["resumen"]["maximo_lineas"]))
+                   int(cfg["telegram"]["maximo_lineas"]), cfg["telegram"])
+        sem = c.telegram["semaforo"]
+        float(sem["ventas_verde_desde"]), float(sem["roi_verde_desde_pct"]), float(sem["mes_ambar_desde_pct"])
+        int(c.telegram["avisos_puntuales"]["maximo_al_dia"])
+        bool(c.telegram["comando_resumen"]["activo"])
         for k in ("gasto", "ventas", "canal", "gads_sin_citas", "stock_vo"):
             if av[k]["responsable"] not in RESPONSABLES:
                 raise ValueError
@@ -88,7 +93,7 @@ def _config(fichero: str) -> Config:
             int(v["prioridad"])
     except (KeyError, TypeError, ValueError):
         raise ErrorConfiguracion("config/direccion.yaml: faltan parámetros, avisos, coste_por_venta, prediccion o "
-                                 "resumen, o un responsable no es marketing, ventas ni direccion") from None
+                                 "telegram, o un responsable no es marketing, ventas ni direccion") from None
     if c.gasto_base not in ("medios", "completo") or any(v < 0 for v in iniciales.values()):
         raise ErrorConfiguracion("config/direccion.yaml: gasto_frente_a_presupuesto es medios o completo, y los "
                                  "parámetros son números ≥ 0")
@@ -485,6 +490,10 @@ class Aviso:
     impacto: float | None           # euros en juego; None: sin euros (avisos del motor)
     prioridad: int = 0
     enlace: str | None = None
+    # Qué indicador de «Hoy hay que decidir» está en rojo («gasto:VN», «canal:meta:VO»…; los del motor, None) y sus
+    # cifras, para escribirlo en otros sitios (mensajes de Telegram, alertas/mensajes_direccion.py)
+    indicador: str | None = None
+    datos: dict = field(default_factory=dict)
 
     def orden(self) -> tuple:
         return (self.impacto is None, -(self.impacto or 0), self.prioridad)
@@ -510,15 +519,17 @@ def avisos(ms: Meses, par: Parametros, cfg: Config, previsiones: dict[str, Previ
                                                       gasto=_euros(g), presupuesto=_euros(s.presupuesto),
                                                       meses=_meses_texto(anio.meses)),
                                     texto("avisos.gasto_que_hacer"), av["gasto"]["responsable"], g - s.presupuesto,
-                                    enlace=f"/marketing?tipo={t}&pestana=meta"))
+                                    enlace=f"/marketing?tipo={t}&pestana=meta", indicador=f"gasto:{t}",
+                                    datos={"gasto": g, "presupuesto": s.presupuesto, "meses": anio.meses}))
         # ---- ventas frente al objetivo
         margen = par.valor("margen", t, primero_de_mes(ms.corte))
         prev = previsiones.get(t)
-        partes, impacto = [], 0.0
+        partes, impacto, datos = [], 0.0, {}
         if prev and prev.probabilidad < av["ventas"]["probabilidad_minima"]:
             partes.append(texto("avisos.ventas_mes", prob=_pct(prev.probabilidad), objetivo=_n(prev.objetivo),
                                 previstas=_n(prev.ventas[1])))
             impacto = max(impacto, max(0.0, prev.objetivo - prev.ventas[1]) * margen)
+            datos.update(probabilidad=prev.probabilidad, objetivo=prev.objetivo, previstas=prev.ventas[1], mes=prev.mes)
         tres = per["tres_meses"]
         s3 = sumar(ms, par, tres.meses, False, t, ("meta", "google_ads", "otros"))
         if s3.ventas is not None and s3.objetivo and s3.ventas < s3.objetivo * av["ventas"]["tres_meses_minimo_pct"] / 100:
@@ -526,9 +537,11 @@ def avisos(ms: Meses, par: Parametros, cfg: Config, previsiones: dict[str, Previ
             partes.append(texto("avisos.ventas_tres_meses", ventas=_n(s3.ventas), objetivo=_n(s3.objetivo),
                                 ventas_anio=_n(sa.ventas if sa else None), objetivo_anio=_n(sa.objetivo if sa else None)))
             impacto = max(impacto, (s3.objetivo - s3.ventas) * margen)
+            datos.update(ventas_tres=s3.ventas, objetivo_tres=s3.objetivo)
         if partes:
             salida.append(Aviso("ventas", t, f"{tt}: " + " ".join(partes), texto("avisos.ventas_que_hacer"),
-                                av["ventas"]["responsable"], impacto, enlace=f"/ventas?tipo={t}"))
+                                av["ventas"]["responsable"], impacto, enlace=f"/ventas?tipo={t}",
+                                indicador=f"ventas:{t}", datos=datos))
         # ---- canales poco rentables (3 últimos meses cerrados)
         for c in CANALES:
             s = sumar(ms, par, tres.meses, False, t, (c,))
@@ -544,7 +557,8 @@ def avisos(ms: Meses, par: Parametros, cfg: Config, previsiones: dict[str, Previ
                                                                ventas=_n(s.ventas)),
                                     texto(f"avisos.canal_{clave}_que_hacer"), av["canal"]["responsable"],
                                     max(0.0, s.coste * av["canal"]["revisar_por_debajo_pct"] / 100 - beneficio),
-                                    enlace=f"/marketing?tipo={t}&pestana={c}"))
+                                    enlace=f"/marketing?tipo={t}&pestana={c}", indicador=f"canal:{c}:{t}",
+                                    datos={"canal": c, "roi": r, "ventas": s.ventas, "coste": s.coste}))
         # ---- Google Ads sin citas el último mes cerrado
         ultimo = tres.meses[-1]
         f = ms.fila(ultimo, False, "google_ads", t)
@@ -552,13 +566,16 @@ def avisos(ms: Meses, par: Parametros, cfg: Config, previsiones: dict[str, Previ
             salida.append(Aviso("gads_sin_citas", t, texto("avisos.gads_sin_citas", tipo=tt, mes=_mes_texto(ultimo),
                                                            gasto=_euros(f["gasto_cents"] / 100)),
                                 texto("avisos.gads_sin_citas_que_hacer"), av["gads_sin_citas"]["responsable"],
-                                f["gasto_cents"] / 100, enlace=f"/marketing?tipo={t}&pestana=google_ads"))
+                                f["gasto_cents"] / 100, enlace=f"/marketing?tipo={t}&pestana=google_ads",
+                                indicador=f"gads_sin_citas:{t}", datos={"mes": ultimo, "gasto": f["gasto_cents"] / 100}))
     # ---- stock de VO que lleva demasiado
     if stock_vo and stock_vo["n"] >= av["stock_vo"]["minimo"]:
         salida.append(Aviso("stock_vo", "VO", texto("avisos.stock_vo", n=_n(stock_vo["n"]), maximo=_n(stock_vo["maximo"]),
                                                     fecha=stock_vo["fecha"]),
                             texto("avisos.stock_vo_que_hacer"), av["stock_vo"]["responsable"], None,
-                            int(av["stock_vo"]["prioridad"]), enlace="/ventas?tipo=VO&riesgo=1"))
+                            int(av["stock_vo"]["prioridad"]), enlace="/ventas?tipo=VO&riesgo=1", indicador="stock_vo:VO",
+                            datos={"n": stock_vo["n"], "maximo": stock_vo["maximo"], "fecha": stock_vo["fecha"],
+                                   "dias": int(av["stock_vo"]["dias"])}))
     # ---- avisos del motor de alertas, uno por regla
     reglas = av.get("motor") or {}
     por_regla: dict[str, list[dict]] = defaultdict(list)
@@ -572,6 +589,14 @@ def avisos(ms: Meses, par: Parametros, cfg: Config, previsiones: dict[str, Previ
                             texto(f"avisos.motor_que_hacer.{reglas[regla]['responsable']}"),
                             reglas[regla]["responsable"], None, int(reglas[regla]["prioridad"])))
     return sorted(salida, key=Aviso.orden)
+
+
+def indicadores() -> list[str]:
+    """Todos los indicadores propios de «Hoy hay que decidir» (los del motor de alertas, no: avisan por su cuenta)."""
+    salida = []
+    for t in TIPOS:
+        salida += [f"gasto:{t}", f"ventas:{t}"] + [f"canal:{c}:{t}" for c in CANALES] + [f"gads_sin_citas:{t}"]
+    return salida + ["stock_vo:VO"]
 
 
 def stock_vo_viejo(pg, origen: str | None, dias: int) -> dict | None:

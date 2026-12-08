@@ -756,8 +756,17 @@ Cada semana, `make walcu-agregar` con `NEGOCIACIONES=`, `VENTAS=` y `NEGOCIACION
    FICHERO=/opt/cdf/entrada/walcu_vendedor_semana.csv`.
 3. `make referencias-gads` (rehace también los meses de Dirección) y `make precalcular DIA=2026-11-25` (el último día
    con la web de la marca: días de nuestro stock y rotación de la competencia).
-4. Comprobar: `make resumen-direccion FORZAR=1 SIN_TELEGRAM=1` escribe en pantalla el resumen del lunes sin enviarlo.
-   Desde entonces sale solo cada lunes a las 09:15 al grupo de `TELEGRAM_CHAT_DIRECCION` (sin él, al técnico).
+4. Mensajes de Telegram de Dirección. Comprobar sin enviar nada (`--sin-telegram` no anota nada):
+   `make resumen-direccion FORZAR=semanal SIN_TELEGRAM=1` (resumen de los lunes) y
+   `make resumen-direccion FORZAR=cierre SIN_TELEGRAM=1` (cierre del mes anterior). Desde el despliegue, con la tarea
+   de las 09:15: el cierre el día 1, el resumen los lunes y, cada día, como mucho un aviso de un indicador que pase a
+   rojo, al grupo de `TELEGRAM_CHAT_DIRECCION` (sin él, al técnico). El enlace al panel sale de `PANEL_DOMINIO` (las
+   tareas de cron lo reciben tras `make deploy`). El primer día avisa de lo que ya esté en rojo, uno por día.
+   - **/resumen**: el bot tiene que estar en el grupo de Dirección. Desde el despliegue, `cdf_jobs` lee sus mensajes
+     cada 5 minutos y contesta a /resumen solo en ese grupo. Probarlo escribiendo /resumen en el grupo; en 5 minutos
+     llega la respuesta (si no, `make logs`: `comandos_<día>.log`). Si el bot tuviera un webhook configurado, Telegram
+     rechaza la lectura y queda en ese registro. Para apagarlo, `telegram.comando_resumen.activo: false` en
+     `config/direccion.yaml` y `make deploy`.
 5. Los parámetros de partida (objetivo, presupuesto, margen, costes) están en `config/direccion.yaml`; Dirección los
    cambia en el panel (Dirección → Estadísticas → «Objetivos, presupuesto y márgenes»), con historial.
 

@@ -10,7 +10,12 @@
 - panel_vendedor_mes (contrato): lo mismo por vendedor y mes.
 - panel_mercado_modelo: mediana de días de nuestros anuncios y días de los anuncios de otros que salen (rotación de la
   competencia); panel_modelo: la mediana de días de los nuestros.
-- alertas_salida: también el resumen semanal de Dirección.
+- alertas_salida: también los mensajes de Telegram de Dirección: resumen semanal ('resumen'), cierre de mes ('cierre'),
+  avisos puntuales ('aviso_direccion', con el indicador en `alertas`) y respuestas a /resumen ('comando').
+- direccion_indicador_estado: cada día, si cada indicador de «Hoy hay que decidir» está en rojo o no (para avisar solo
+  cuando pasa a rojo). Solo añadir; una fila por día e indicador.
+- telegram_actualizacion: las actualizaciones de Telegram ya leídas (getUpdates), para no leerlas dos veces. Sin
+  textos, ni chats, ni personas: el número, si era /resumen y si venía del chat de Dirección. Solo añadir.
 
 Revision ID: 0030
 Revises: 0029
@@ -109,14 +114,40 @@ ALTER TABLE panel_modelo
     ADD COLUMN dias_propio_cota     boolean;
 
 ALTER TABLE alertas_salida DROP CONSTRAINT alertas_salida_que_check;
-ALTER TABLE alertas_salida ADD CONSTRAINT alertas_salida_que_check CHECK (que IN ('alertas', 'accion', 'resumen'));
+ALTER TABLE alertas_salida ADD CONSTRAINT alertas_salida_que_check
+    CHECK (que IN ('alertas', 'accion', 'resumen', 'cierre', 'aviso_direccion', 'comando'));
+
+CREATE TABLE direccion_indicador_estado (
+    fecha         date NOT NULL,
+    indicador     text NOT NULL,                       -- gasto:VN, ventas:VO, canal:meta:VO, stock_vo:VO…
+    estado        text NOT NULL CHECK (estado IN ('rojo', 'normal')),
+    registrado_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (fecha, indicador)
+);
+CREATE TRIGGER solo_anadir BEFORE UPDATE OR DELETE ON direccion_indicador_estado FOR EACH ROW
+    EXECUTE FUNCTION cdf_solo_anadir();
+CREATE TRIGGER sin_truncate BEFORE TRUNCATE ON direccion_indicador_estado FOR EACH STATEMENT
+    EXECUTE FUNCTION cdf_solo_anadir();
+
+CREATE TABLE telegram_actualizacion (
+    update_id          bigint PRIMARY KEY,
+    comando            text CHECK (comando IN ('resumen')),
+    en_chat_direccion  boolean NOT NULL,
+    leido_at           timestamptz NOT NULL DEFAULT now()
+);
+CREATE TRIGGER solo_anadir BEFORE UPDATE OR DELETE ON telegram_actualizacion FOR EACH ROW
+    EXECUTE FUNCTION cdf_solo_anadir();
+CREATE TRIGGER sin_truncate BEFORE TRUNCATE ON telegram_actualizacion FOR EACH STATEMENT
+    EXECUTE FUNCTION cdf_solo_anadir();
 
 GRANT SELECT, INSERT ON direccion_parametro TO cdf_panel;
 GRANT SELECT ON panel_direccion_mes, panel_vendedor_mes TO cdf_panel;
 """
 
 DOWNGRADE = """
-DELETE FROM alertas_salida WHERE que = 'resumen';
+DROP TABLE IF EXISTS telegram_actualizacion;
+DROP TABLE IF EXISTS direccion_indicador_estado;
+DELETE FROM alertas_salida WHERE que IN ('resumen', 'cierre', 'aviso_direccion', 'comando');
 ALTER TABLE alertas_salida DROP CONSTRAINT alertas_salida_que_check;
 ALTER TABLE alertas_salida ADD CONSTRAINT alertas_salida_que_check CHECK (que IN ('alertas', 'accion'));
 ALTER TABLE panel_modelo DROP COLUMN IF EXISTS dias_propio, DROP COLUMN IF EXISTS dias_propio_cota;

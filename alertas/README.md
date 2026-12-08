@@ -99,18 +99,33 @@ Textos por rol: una regla con `texto_tecnico` en `reglas.yaml` da ese texto (cif
 rol técnico y `texto` a los demás. Las de las campañas de Meta llevan en `texto` el diagnóstico y las acciones de
 `config/mensajes_marketing.yaml` (`panel/mensajes.py`), sin umbrales ni nombres de reglas.
 
-### Resumen de Dirección de los lunes (resumen_direccion.py)
+### Mensajes de Telegram para Dirección (resumen_direccion.py, mensajes_direccion.py, comando_resumen.py)
 
-Los lunes, la tarea de alertas de las 09:15, después del motor, envía al grupo de Dirección (`TELEGRAM_CHAT_DIRECCION`;
-sin él, al técnico con «[Para dirección]») como mucho 10 líneas: los avisos de «Hoy hay que decidir» con quién los lleva
-y, por tipo, ventas del mes frente al objetivo, previsión de fin de mes, gasto del año frente al presupuesto y retorno
-de los 3 últimos meses. Los mismos cálculos que el panel (`analitica/direccion.py`), solo con datos reales; una vez por
-día (`alertas_salida`, `que = 'resumen'`).
+Al grupo de Dirección (`TELEGRAM_CHAT_DIRECCION`; sin él, al técnico con «[Para dirección]»), en HTML de Telegram y
+como mucho 12 líneas: la conclusión primero, VN y VO por separado, cada cifra frente al objetivo o al presupuesto, el
+retorno como «cada euro devuelve X €», cada decisión con quién la lleva y el enlace al panel al final
+(`https://PANEL_DOMINIO/direccion`). Plantillas en `config/mensajes_telegram_direccion.yaml`; umbrales del semáforo y
+qué se envía, en `config/direccion.yaml` (`telegram`). Los mismos cálculos que el panel (`analitica/direccion.py`),
+solo con datos reales.
+
+- Con la tarea de alertas de las 09:15, después del motor (`resumen_direccion.py`):
+  - el día 1, el **cierre del mes** anterior: resultado frente al objetivo, gasto frente al presupuesto, cuánto devuelve
+    cada euro por canal, qué funcionó, qué no y la propuesta para el mes que empieza (`que = 'cierre'`);
+  - los lunes, el **resumen semanal**: cómo va el mes de cada tipo, el dinero y qué decidir (`que = 'resumen'`);
+  - cada día, un **aviso puntual** si un indicador de «Hoy hay que decidir» ha pasado a rojo: como mucho uno al día (el
+    de más euros en juego; los demás, los días siguientes) y no se repite mientras siga en rojo. Cada día queda el
+    estado de cada indicador (`direccion_indicador_estado`); un aviso que ya iba en el resumen semanal cuenta como
+    avisado (`que = 'aviso_direccion'`, con el indicador). Los avisos del motor no: ya llegan con las alertas del rol.
+- Cada 5 minutos (`tarea.sh comandos`, `comando_resumen.py`): si alguien escribe **/resumen** en el grupo de Dirección,
+  contesta allí con el estado del día (`que = 'comando'`). En otros chats no contesta. Lee los mensajes con getUpdates
+  y guarda solo su número, si era /resumen y si venía de Dirección (`telegram_actualizacion`). Se activa en
+  `telegram.comando_resumen.activo`.
 
 ## Órdenes
 
     make alertas                    lo mismo que el cron de las 09:15
-    make resumen-direccion FORZAR=1 SIN_TELEGRAM=1   el resumen de Dirección en pantalla, sin enviarlo
+    make resumen-direccion FORZAR=semanal SIN_TELEGRAM=1   el resumen semanal de Dirección en pantalla, sin enviarlo
+    make resumen-direccion FORZAR=cierre SIN_TELEGRAM=1    el cierre del mes anterior, igual
     SIN_TELEGRAM=1 make alertas     calcula y muestra los mensajes sin enviar nada
     DIA=2026-11-21 make alertas     otro día
 

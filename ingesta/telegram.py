@@ -1,4 +1,5 @@
-"""Envío de mensajes de texto plano a Telegram con sendMessage de la Bot API.
+"""Envío de mensajes a Telegram con sendMessage de la Bot API (texto plano o, con formato="HTML", el HTML de
+Telegram) y lectura de los mensajes recibidos con getUpdates (el comando /resumen de Dirección).
 
 TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID salen del entorno (del /opt/cdf/.env del servidor).
 El token va en la URL de la Bot API, así que:
@@ -52,14 +53,17 @@ def _descripcion(cuerpo: bytes) -> tuple[str, int | None]:
 
 
 def enviar(texto: str, *, token: str | None = None, chat_id: str | None = None,
-           intentos: int = 4, dormir=time.sleep, timeout: float = 20) -> int:
-    """Envía `texto` y devuelve el número de intentos usados. Lanza ErrorTelegram si no puede."""
+           intentos: int = 4, dormir=time.sleep, timeout: float = 20, formato: str | None = None) -> int:
+    """Envía `texto` y devuelve el número de intentos usados. Lanza ErrorTelegram si no puede. `formato`: «HTML»
+    para el HTML de Telegram (<b>, <i>, <a href>); sin él, texto plano."""
     token = token or os.environ.get("TELEGRAM_BOT_TOKEN", "")
     chat_id = chat_id or os.environ.get("TELEGRAM_CHAT_ID", "")
     if not token or not chat_id:
         raise ErrorTelegram("faltan TELEGRAM_BOT_TOKEN o TELEGRAM_CHAT_ID en el entorno")
-    cuerpo = urllib.parse.urlencode({"chat_id": chat_id, "text": texto[:LIMITE_TEXTO],
-                                     "disable_web_page_preview": "true"}).encode()
+    campos = {"chat_id": chat_id, "text": texto[:LIMITE_TEXTO], "disable_web_page_preview": "true"}
+    if formato:
+        campos["parse_mode"] = formato
+    cuerpo = urllib.parse.urlencode(campos).encode()
     ultimo = "sin intentos"
     for n in range(1, intentos + 1):
         espera = ESPERAS[min(n - 1, len(ESPERAS) - 1)]
@@ -85,3 +89,31 @@ def enviar(texto: str, *, token: str | None = None, chat_id: str | None = None,
         if n < intentos:
             dormir(espera)
     raise ErrorTelegram(f"no se pudo enviar tras {intentos} intentos: {ultimo}") from None
+
+
+def actualizaciones(*, token: str | None = None, offset: int | None = None, timeout: float = 20) -> list[dict]:
+    """Los mensajes recibidos por el bot desde `offset` (getUpdates, sin esperar). Pedir con offset = último update_id
+    + 1 confirma a Telegram los anteriores. Un intento: quien llama vuelve a consultar en unos minutos."""
+    token = token or os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    if not token:
+        raise ErrorTelegram("falta TELEGRAM_BOT_TOKEN en el entorno")
+    consulta = {"timeout": "0", "allowed_updates": json.dumps(["message"])}
+    if offset is not None:
+        consulta["offset"] = str(offset)
+    peticion = urllib.request.Request(f"{API}/bot{token}/getUpdates?{urllib.parse.urlencode(consulta)}", method="GET")
+    try:
+        with _urlopen(peticion, timeout) as r:
+            datos = json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            leido = exc.read()
+        except Exception:
+            leido = b""
+        descripcion, _ = _descripcion(leido)
+        raise ErrorTelegram(limpiar(f"Telegram rechazó la consulta: HTTP {exc.code} {descripcion}".strip(),
+                                    token)) from None
+    except (urllib.error.URLError, TimeoutError, ConnectionError, OSError, ValueError) as exc:
+        raise ErrorTelegram(f"no se pudo consultar Telegram: {type(exc).__name__}") from None
+    if not isinstance(datos, dict) or not datos.get("ok"):
+        raise ErrorTelegram("Telegram no devolvió los mensajes")
+    return [u for u in (datos.get("result") or []) if isinstance(u, dict)]

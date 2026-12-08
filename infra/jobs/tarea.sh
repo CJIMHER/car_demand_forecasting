@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# tarea.sh cargar|comprobar|precalcular|alertas|avisos|meta|ga4|walcu_api|gtrends|copia — lo lanza cron como usuario cdf. Deja el registro en
+# tarea.sh cargar|comprobar|precalcular|alertas|avisos|comandos|meta|ga4|walcu_api|gtrends|copia — lo lanza cron como usuario cdf. Deja el registro en
 # /logs/<tarea>_<día>.log (en el servidor, /opt/cdf/logs/jobs/) y borra los de más de 90 días.
 set -uo pipefail
 
-TAREA="${1:?uso: tarea.sh cargar|comprobar|precalcular|alertas|avisos|meta|ga4|walcu_api|gtrends|copia}"
+TAREA="${1:?uso: tarea.sh cargar|comprobar|precalcular|alertas|avisos|comandos|meta|ga4|walcu_api|gtrends|copia}"
 [ -f /run/cdf-env/jobs.env ] && . /run/cdf-env/jobs.env
 # rclone sin fichero de configuración (el remoto va por RCLONE_CONFIG_HZ_*): sin aviso de rclone.conf.
 export RCLONE_CONFIG=/dev/null
 cd /app
 LOG="/logs/${TAREA}_$(date +%F).log"
 
-# avisos corre cada minuto: solo deja registro si ha enviado algo o ha fallado
-if [ "$TAREA" = avisos ]; then
-  SALIDA="$(python -m alertas.envio acciones 2>&1)"; RC=$?
+# avisos corre cada minuto y comandos (/resumen de Dirección) cada 5: solo dejan registro si han enviado algo o
+# han fallado
+if [ "$TAREA" = avisos ] || [ "$TAREA" = comandos ]; then
+  if [ "$TAREA" = avisos ]; then SALIDA="$(python -m alertas.envio acciones 2>&1)"; RC=$?
+  else SALIDA="$(python -m alertas.comando_resumen 2>&1)"; RC=$?; fi
   [ -n "$SALIDA" ] && printf '%s\n' "$SALIDA" >>"$LOG"
   exit "$RC"
 fi
@@ -27,7 +29,8 @@ case "$TAREA" in
   # y ventas, antes de las alertas de las 09:15. Si falla uno, el otro se intenta igual.
   precalcular) python -m analitica.mercado --ultimos 8; R1=$?; python -m analitica.prevision; R2=$?
                [ "$R1" -eq 0 ] && [ "$R2" -eq 0 ] ;;
-  # Motor de alertas y, los lunes, el resumen de Dirección (con los avisos del día)
+  # Motor de alertas y los mensajes de Dirección: el cierre de mes (día 1), el resumen semanal (lunes) y los
+  # avisos puntuales (alertas/resumen_direccion.py)
   alertas)   python -m alertas.motor; R1=$?; python -m alertas.resumen_direccion; R2=$?
              [ "$R1" -eq 0 ] && [ "$R2" -eq 0 ] ;;
   meta)      python -m ingesta.meta ;;
