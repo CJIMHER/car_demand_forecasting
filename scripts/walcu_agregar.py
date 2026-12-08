@@ -34,6 +34,11 @@ Fecha Lead, Id negociación creada, Resultado última actividad, Estado, Motivo 
 Código postal; solo para el tipo y las exclusiones, Sede y Equipo; Vendedor, solo si hay comerciales
 excluidos o consultas generales; Llamante, solo si hay consultas generales); las demás (nombre, teléfono, correo…) no se leen. Sede, equipo, código postal, vendedor y llamante no se
 escriben nunca. En un .xlsx, las celdas de las otras columnas se saltan sin convertirlas.
+Los encabezados se buscan en las 10 primeras filas (la primera que trae todas las columnas obligatorias, sin tildes,
+mayúsculas ni espacios de más): las anteriores, como el nombre de la tabla en una fila combinada que pone Numbers, se
+ignoran. Una columna puede tener varios nombres (alias) en la configuración, p. ej. «Estado de la negociación» o
+«Estado» en negociaciones. Si faltan columnas, el error dice de qué exportación (leads o negociaciones) y en qué filas
+se buscaron.
 
 - Comerciales excluidos: fichero local opcional (por defecto ~/cdf_walcu/comerciales_excluidos.txt), un
   nombre por línea. Sus leads se descartan antes de agregar. Lleva nombres: no se versiona ni se copia al
@@ -52,7 +57,8 @@ escriben nunca. En un .xlsx, las celdas de las otras columnas se saltan sin conv
 - Otras marcas: los leads de campañas de otras marcas del grupo (propio.prefijos_excluidos y
   propio.palabras_excluidas de config/concesionario.yaml) se descartan; se cuentan y se avisa.
 - Consultas generales (propio.consultas_generales): se descarta el lead con la misma persona de la lista en «Llamante» y
-  en «Vendedor». «Llamante» solo se lee si hay lista y nunca se escribe; si la exportación no la trae, error.
+  en «Vendedor», sin el sufijo «(ID n)» que Walcu pone detrás del llamante (sufijo_persona de
+  config/walcu_export.yaml). «Llamante» solo se lee si hay lista y nunca se escribe; si la exportación no la trae, error.
 - Sedes excluidas (propio.sedes_excluidas): se descartan los leads cuya sede u origen contiene uno de esos textos. Las
   negociaciones de esas sedes y de empresas_excluidas no dan cita ni venta: un lead que solo tiene de esas no es cita, y
   si tiene alguna, la venta no se toma de su Estado sino de sus otras negociaciones.
@@ -121,9 +127,18 @@ def cargar_config(fichero: Path | None = None) -> dict:
 
 # --------------------------------------------------------------------------- lectura (solo las columnas necesarias)
 
-def _indices(cabecera: list[str], columnas: dict[str, str | list[str]], opcionales: frozenset[str] = frozenset()
-             ) -> dict[str, int]:
-    """Posición de cada columna pedida; las de `opcionales` pueden faltar (no se leen)."""
+FILAS_CABECERA = 10        # la fila de encabezados se busca entre las primeras (delante puede ir el título de la tabla)
+
+
+def nombre_columna(nombre: str | list[str]) -> str:
+    """El nombre con el que se muestra una columna de la configuración (el primero de sus alias)."""
+    return nombre[0] if isinstance(nombre, list) else nombre
+
+
+def _buscar(cabecera: list[str], columnas: dict[str, str | list[str]], opcionales: frozenset[str] = frozenset()
+            ) -> tuple[dict[str, int], list[str]]:
+    """Posición de cada columna pedida (por cualquiera de sus nombres, sin tildes, mayúsculas ni espacios de más) y
+    las obligatorias que faltan; las de `opcionales` pueden faltar (no se leen)."""
     plegada = [plegar(c) for c in cabecera]
     indices, faltan = {}, []
     for clave, nombre in columnas.items():
@@ -132,28 +147,65 @@ def _indices(cabecera: list[str], columnas: dict[str, str | list[str]], opcional
         if hay is not None:
             indices[clave] = plegada.index(hay)
         elif clave not in opcionales:
-            falta = " o ".join(nombres)
-            if len(nombres) > 1:             # para ajustar la configuración: columnas (solo el nombre) que podrían ser
+            falta = " o ".join(f"«{n}»" for n in nombres) if len(nombres) > 1 else nombres[0]
+            if clave == "id":                # para ajustar la configuración: columnas (solo el nombre) que podrían ser
                 otras = [c for c in cabecera if re.search(r"\b(id|identificador)\b", plegar(c)) and not walcu.personal(c)]
                 falta += f" (columnas con «id» en la exportación: {', '.join(otras) or 'ninguna'})"
             faltan.append(falta)
-    if faltan:
-        raise ErrorExportacion("faltan columnas en la exportación: " + ", ".join(faltan))
-    return indices
+    return indices, faltan
 
 
-def leer_csv(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] = frozenset()):
+def _de(que: str | None) -> str:
+    return f" de {que}" if que else ""
+
+
+class _Cabecera:
+    """Busca la fila de encabezados: la primera, entre las FILAS_CABECERA primeras, que trae todas las columnas
+    obligatorias. Las anteriores (título de la tabla, aunque sea una celda combinada) se ignoran."""
+
+    def __init__(self, columnas, opcionales, que):
+        self.columnas, self.opcionales, self.que = columnas, opcionales, que
+        self.mejor: tuple[int, int, list[str]] | None = None       # (cuántas faltan, fila, cuáles)
+        self.ultima = 0
+
+    def probar(self, numero: int, valores: list[str]) -> dict[str, int] | None:
+        self.ultima = numero
+        indices, faltan = _buscar(valores, self.columnas, self.opcionales)
+        if not faltan:
+            return indices
+        if self.mejor is None or len(faltan) < self.mejor[0]:
+            self.mejor = (len(faltan), numero, faltan)
+        return None
+
+    def error(self) -> ErrorExportacion:
+        if self.mejor is None:
+            return ErrorExportacion(f"la exportación{_de(self.que)} está vacía")
+        _, fila, faltan = self.mejor
+        donde = ("en la fila 1" if self.ultima <= 1 else
+                 f"en las filas 1 a {self.ultima}; la que más se parece es la {fila}")
+        return ErrorExportacion(f"faltan columnas en la exportación{_de(self.que)} (encabezados buscados {donde}): "
+                                + ", ".join(faltan))
+
+
+def leer_csv(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] = frozenset(), que: str | None = None):
     bruto = ruta.read_bytes()
     try:
         texto = bruto.decode("utf-8-sig")
     except UnicodeDecodeError:
         texto = bruto.decode("cp1252")
-    primera = texto.split("\n", 1)[0]
-    sep = ";" if primera.count(";") > primera.count(",") else ("\t" if "\t" in primera else ",")
+    primeras = "\n".join(texto.split("\n", FILAS_CABECERA)[:FILAS_CABECERA])
+    sep = ";" if primeras.count(";") > primeras.count(",") else ("\t" if "\t" in primeras else ",")
     lector = csv.reader(io.StringIO(texto, newline=""), delimiter=sep)
-    indices = _indices(next(lector, []), columnas, opcionales)
-    for valores in lector:
+    cab, indices = _Cabecera(columnas, opcionales, que), None
+    for numero, valores in enumerate(lector, 1):
+        if indices is None:
+            if numero > FILAS_CABECERA:
+                break
+            indices = cab.probar(numero, valores)
+            continue
         yield {k: (valores[i] if i < len(valores) else "") for k, i in indices.items()}
+    if indices is None:
+        raise cab.error()
 
 
 def _columna(ref: str) -> int:
@@ -163,8 +215,10 @@ def _columna(ref: str) -> int:
     return n - 1
 
 
-def leer_xlsx(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] = frozenset()):
-    """Primera hoja de un .xlsx con la biblioteca estándar: solo las celdas de las columnas pedidas."""
+def leer_xlsx(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] = frozenset(), que: str | None = None):
+    """Primera hoja de un .xlsx con la biblioteca estándar: solo las celdas de las columnas pedidas. Los encabezados,
+    en la primera de las FILAS_CABECERA primeras filas que trae todas las obligatorias (como sale de Numbers, con el
+    nombre de la tabla en una fila combinada delante)."""
     with zipfile.ZipFile(ruta) as z:
         libro = ET.fromstring(z.read("xl/workbook.xml"))
         hoja = libro.find(f"{NS}sheets/{NS}sheet")
@@ -178,10 +232,14 @@ def leer_xlsx(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] =
             for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(f"{NS}si"):
                 compartidas.append("".join(t.text or "" for t in si.iter(f"{NS}t")))
         indices, buscadas = None, None
+        cab, numero = _Cabecera(columnas, opcionales, que), 0
         with z.open(destino) as f:
             for _, fila in ET.iterparse(f):
                 if fila.tag != f"{NS}row":
                     continue
+                numero = int(fila.get("r") or numero + 1)
+                if indices is None and numero > FILAS_CABECERA:
+                    break
                 valores = {}
                 for c in fila.iter(f"{NS}c"):
                     col = _columna(c.get("r", "A"))
@@ -199,12 +257,13 @@ def leer_xlsx(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] =
                 fila.clear()
                 if indices is None:
                     ancho = max(valores) + 1 if valores else 0
-                    indices = _indices([valores.get(i, "") for i in range(ancho)], columnas, opcionales)
-                    buscadas = set(indices.values())
+                    indices = cab.probar(numero, [valores.get(i, "") for i in range(ancho)])
+                    if indices is not None:
+                        buscadas = set(indices.values())
                     continue
                 yield {k: valores.get(i, "") for k, i in indices.items()}
     if indices is None:
-        raise ErrorExportacion("la hoja está vacía")
+        raise cab.error()
 
 
 def leer_excluidos(ruta: Path | None) -> frozenset[str]:
@@ -220,12 +279,13 @@ def leer_excluidos(ruta: Path | None) -> frozenset[str]:
                      if plegar(n) and not n.lstrip().startswith("#"))
 
 
-def leer(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] = frozenset()):
+def leer(ruta: Path, columnas: dict[str, str], opcionales: frozenset[str] = frozenset(), que: str | None = None):
+    """`que`: qué exportación es («leads», «negociaciones»), para los errores."""
     if ruta.suffix.lower() in (".xlsx", ".xlsm"):
-        return leer_xlsx(ruta, columnas, opcionales)
+        return leer_xlsx(ruta, columnas, opcionales, que)
     if ruta.suffix.lower() in (".csv", ".txt"):
-        return leer_csv(ruta, columnas, opcionales)
-    raise ErrorExportacion("la entrada tiene que ser .xlsx o .csv")
+        return leer_csv(ruta, columnas, opcionales, que)
+    raise ErrorExportacion(f"la exportación{_de(que)} tiene que ser .xlsx o .csv")
 
 
 # --------------------------------------------------------------------------- agregación
@@ -328,6 +388,8 @@ class Agregador:
         self.cercanas = conc.zona_cercana
         self.excluidos = excluidos
         self.por_telefono = {plegar(x) for x in cfg.get("actividades_no_cita") or []}
+        # «Nombre Apellido (ID 104)» en Llamante: el sufijo se quita antes de compararlo con el vendedor
+        self.sufijo_persona = re.compile(cfg["sufijo_persona"], re.IGNORECASE) if cfg.get("sufijo_persona") else None
         self.ventas = {plegar(x) for x in cfg.get("estados_venta") or [] if plegar(x)}     # «contiene»
         self.inexistente = [plegar(x) for x in cfg.get("motivos_num_inexistente") or [] if plegar(x)]
         self.tipos = {plegar(a): t for t, alias in (cfg.get("tipos") or {}).items() for a in alias or []}
@@ -347,6 +409,9 @@ class Agregador:
         self.cuentas = Counter()
         self.estados, self.tipos_vistos, self.motivos = Counter(), Counter(), Counter()
         self.tipo_por = Counter()            # de dónde sale el tipo: campana, sede_equipo, campo, defecto
+
+    def sin_sufijo(self, nombre: str | None) -> str | None:
+        return self.sufijo_persona.sub("", nombre) if nombre and self.sufijo_persona else nombre
 
     def tipo_campana(self, campana: str) -> str | None:
         """VN o VO por el nombre de la campaña (las reglas de ámbito de config/campanas.yaml): la etiqueta [VN] o
@@ -432,7 +497,7 @@ class Agregador:
         if self.excluidos and plegar(lead.get("comercial")) in self.excluidos:
             self.cuentas["excluidos"] += 1
             return
-        if self.conc.consulta_general(lead.get("llamante"), lead.get("comercial")):
+        if self.conc.consulta_general(self.sin_sufijo(lead.get("llamante")), self.sin_sufijo(lead.get("comercial"))):
             self.cuentas["consultas_generales"] += 1
             return
         if any(self.conc.otra_empresa(lead.get(c)) for c in ("sede", "equipo", "origen")):
@@ -796,10 +861,10 @@ def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Conce
     elif not excluidos:
         columnas.pop("comercial", None)
     vistas: set[str] = set()
-    for fila in leer(entrada, columnas, opcionales):
+    for fila in leer(entrada, columnas, opcionales, "negociaciones"):
         vistas.update(fila)
         neg.anadir(fila)
-    avisos = [f"la exportación no trae «{columnas[k]}»: no se excluye por esa columna"
+    avisos = [f"la exportación no trae «{nombre_columna(columnas[k])}»: no se excluye por esa columna"
               for k in sorted(opcionales & set(columnas) - vistas - {"fecha_apertura"}) if neg.cuentas["leidas"]]
     return neg, avisos
 
@@ -815,9 +880,10 @@ def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | Non
         enlace = Enlace(cfg, conc)
         cols = {"lead": n["columna_lead"],
                 **{k: n["columnas"][k] for k in ("estado", "sede", "equipo", "origen", "tipo", "modelo", "marca")}}
-        for fila in leer(negociaciones, cols, frozenset(n.get("opcionales") or []) | {"tipo", "modelo"}):
+        for fila in leer(negociaciones, cols, frozenset(n.get("opcionales") or []) | {"tipo", "modelo"},
+                         "negociaciones"):
             if not enlace.cuentas["leidas"]:
-                enlace.sin_columnas = [f"«{cols[k]}»" for k in ("sede", "equipo") if k not in fila]
+                enlace.sin_columnas = [f"«{nombre_columna(cols[k])}»" for k in ("sede", "equipo") if k not in fila]
             enlace.anadir(fila)
     else:
         columnas.pop("id", None)                 # sin negociaciones que enlazar, el identificador no se lee
@@ -829,7 +895,7 @@ def agregar(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | Non
     if not ag.recuperacion:
         columnas.pop("cliente", None)            # sin Recuperación que enlazar, el cliente no se lee
     leads = []
-    for lead in leer(entrada, columnas, frozenset(cfg.get("opcionales") or [])):
+    for lead in leer(entrada, columnas, frozenset(cfg.get("opcionales") or []), "leads"):
         ag.con_cliente = ag.con_cliente or "cliente" in lead
         lead["_cliente"] = ag.clave_cliente(lead.pop("cliente", None))      # el identificador en claro no se guarda
         leads.append(lead)

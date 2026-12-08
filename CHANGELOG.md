@@ -1,5 +1,18 @@
 # Cambios
 
+## 2026-12-08 · Lectura de las exportaciones de Walcu tal como llegan (rama arreglo-lectura-walcu)
+
+- `make walcu-agregar` busca la fila de encabezados entre las 10 primeras: la primera que trae todas las columnas
+  obligatorias de ese fichero (sin tildes, mayúsculas ni espacios de más). Las anteriores se ignoran, aunque sean
+  celdas combinadas: funciona con el xlsx de negociaciones tal como sale de Numbers (fila 1 con el nombre de la tabla,
+  combinada; encabezados en la 2). Igual en leads, negociaciones y CSV.
+- Alias de columnas en `config/walcu_export.yaml`: en negociaciones, `estado: [Estado de la negociación, Estado]`.
+- Si faltan columnas, el error dice de qué exportación (leads o negociaciones), en qué filas se buscaron y cuál se
+  parecía más.
+- Consultas generales: el sufijo «(ID n)» del llamante (y del vendedor, si lo trae) se quita antes de comparar
+  (`sufijo_persona` en `config/walcu_export.yaml`); después se comparan sin tildes, mayúsculas ni espacios de más.
+  Hasta ahora no casaba ninguno y la regla daba 0.
+
 ## 2026-12-08 · Nueva vista de Dirección (rama hito-1b-direccion-2)
 
 - **Parámetros de negocio** por tipo (objetivo de ventas, presupuesto, margen, coste por cita y coste fijo): de partida en

@@ -37,6 +37,11 @@ columnas:
   # Solo se lee si hay consultas_generales (config/concesionario.yaml), para compararlo con el vendedor. Nunca se escribe
   llamante: Llamante
 
+# Sufijo que Walcu pone detrás de algunos nombres de persona («Nombre Apellido (ID 104)» en Llamante): se quita del
+# llamante y del vendedor antes de compararlos (después se comparan sin tildes, mayúsculas ni espacios de más).
+# Expresión regular, sin distinguir mayúsculas. Vacío: no se quita nada
+sufijo_persona: '\(\s*ID\s*[0-9]+\s*\)\s*$'
+
 # Solo con cita_excluye_presupuesto_telefono: true (config/concesionario.yaml): un lead con negociación creada NO cuenta
 # como cita si su «Resultado última actividad» es uno de estos
 actividades_no_cita: ["PRESUPUESTO POR TELÉFONO"]
@@ -103,8 +108,10 @@ etiquetas_web:
 # general). Solo se leen estas columnas; sede y equipo solo sirven para excluir y nunca se escriben (si la exportación no
 # las trae, no se excluye por ellas y se avisa). El vendedor solo se escribe en el CSV de VENDEDORES (--vendedores).
 negociaciones:
+  # Una columna con varios nombres (alias): vale el primero que traiga la exportación. Los encabezados se buscan en
+  # las 10 primeras filas (Numbers pone delante una fila con el nombre de la tabla).
   columnas:
-    estado: Estado
+    estado: [Estado de la negociación, Estado]   # valores: «En curso», «Cerrada / Vendido», «Fracasada / No Compra»
     fecha_cierre: Fecha de cierre
     fecha_apertura: Fecha Negociación   # solo para walcu_negociaciones_semana (semana de apertura)
     origen: Origen Negociación          # agrupado como los leads (origenes); también para las sedes excluidas

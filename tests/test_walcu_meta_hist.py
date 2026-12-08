@@ -544,8 +544,9 @@ def _filas(texto):
 PERSONALES = ("Ana", "Pérez", "Sara", "612345678", "699111222", "correo", "Comercial", "Excluido", "N-1")
 
 
-def _xlsx(ruta: Path, filas: list[list[str]]) -> None:
-    """Un .xlsx mínimo con cadenas compartidas (como los del CRM)."""
+def _xlsx(ruta: Path, filas: list[list[str]], combinada: str | None = None) -> None:
+    """Un .xlsx mínimo con cadenas compartidas (como los del CRM). `combinada`: celdas combinadas («A1:P1»), como el
+    título de la tabla que pone Numbers."""
     compartidas, indice = [], {}
 
     def s(v):
@@ -568,7 +569,9 @@ def _xlsx(ruta: Path, filas: list[list[str]]) -> None:
                    '<Relationship Id="rId1" Target="worksheets/sheet1.xml" Type="x"/></Relationships>')
         z.writestr("xl/sharedStrings.xml", f"<sst {ns}>" + "".join(f"<si><t>{escape(v)}</t></si>" for v in compartidas)
                    + "</sst>")
-        z.writestr("xl/worksheets/sheet1.xml", f"<worksheet {ns}><sheetData>{xml_filas}</sheetData></worksheet>")
+        combinar = f'<mergeCells count="1"><mergeCell ref="{combinada}"/></mergeCells>' if combinada else ""
+        z.writestr("xl/worksheets/sheet1.xml",
+                   f"<worksheet {ns}><sheetData>{xml_filas}</sheetData>{combinar}</worksheet>")
 
 
 @pytest.mark.parametrize("formato", ["csv", "xlsx"])
@@ -667,20 +670,26 @@ NEGS = [("L1", "En curso", "Sevilla"), ("L2", "Perdida", "Sevilla"), ("L2", VEND
         ("L5", "En curso", "Sevilla"), ("L7", "En curso", "Covey Sevilla"), ("", VENDIDA, "Sevilla"), ("L99", VENDIDA, "Sevilla")]
 
 
-def _citas(tmp_path, conc, formato="csv", leads=LEADS_CITAS, negs=NEGS, id_lead="ID"):
+def _citas(tmp_path, conc, formato="csv", leads=LEADS_CITAS, negs=NEGS, id_lead="ID", estado_neg="Estado",
+           titulo_neg=None):
+    """`titulo_neg`: la exportación de negociaciones lleva delante una fila con el nombre de la tabla (en el xlsx,
+    combinada de la primera a la última columna, como sale de Numbers)."""
     cab = [id_lead, "Nombre", "Origen", "Detalle campaña", "Tipo de vehículo solicitado", "Fecha Lead",
            "Id negociación creada", "Resultado última actividad", "Estado", "Motivo fracaso", "Código postal", "Sede",
            "Equipo", "UTM Source", "UTM Medium", "UTM Campaign"]
     filas = [cab] + [[i, "Ana Pérez", conc.web, "Golf", "Nuevo", "10/11/2026", n, act, est, "", "", "Sevilla", "VN",
                       "google", "cpc", "x"] for i, n, act, est in leads]
-    cab_neg = ["ID Origen Lead", "Cliente", "Estado", "Fecha de cierre", "Tipo negociación", "Modelo", "Sede", "Equipo"]
+    cab_neg = ["ID Origen Lead", "Cliente", estado_neg, "Fecha de cierre", "Tipo negociación", "Modelo", "Sede", "Equipo"]
     # La venta, dos semanas después del lead: en el CSV semanal cuenta en la semana del lead
     filas_neg = [cab_neg] + [[i, "Ana Pérez", est, "24/11/2026", "Nuevo", "Golf", sede, "VN"] for i, est, sede in negs]
+    if titulo_neg:
+        filas_neg = [[titulo_neg] + [""] * (len(cab_neg) - 1)] + filas_neg
     rutas = []
     for nombre, contenido in (("leads", filas), ("negociaciones", filas_neg)):
         ruta = tmp_path / f"{nombre}.{formato}"
         if formato == "xlsx":
-            _xlsx(ruta, contenido)
+            _xlsx(ruta, contenido, f"A1:{'ABCDEFGH'[len(cab_neg) - 1]}1" if nombre == "negociaciones" and titulo_neg
+                  else None)
         else:
             with ruta.open("w", encoding="utf-8", newline="") as f:
                 csv.writer(f, delimiter=";").writerows(contenido)
@@ -770,12 +779,12 @@ LEADS_EXCL = [   # (llamante, vendedor, sede, origen); se quedan los seis marcad
     ("", "", "Covey Sevilla", "Facebook")]
 
 
-def _excl(tmp_path, monkeypatch, conc, formato="csv", quitar=()):
+def _excl(tmp_path, monkeypatch, conc, formato="csv", quitar=(), leads=LEADS_EXCL):
     from dataclasses import replace
     monkeypatch.setattr(cc, "cargar", lambda *a: replace(conc, consultas_generales=(cc.persona("Marta Núñez"),)))
     cab = ["Llamante", "Vendedor", "Sede", "Origen", "Detalle campaña", "Tipo de vehículo solicitado", "Fecha Lead",
            "Id negociación creada", "Resultado última actividad", "Estado", "Motivo fracaso", "Código postal", "Equipo"]
-    filas = [cab] + [[*f, "Golf", "Nuevo", "10/11/2026", "", "", "", "", "", "VN"] for f in LEADS_EXCL]
+    filas = [cab] + [[*f, "Golf", "Nuevo", "10/11/2026", "", "", "", "", "", "VN"] for f in leads]
     dejar = [i for i, c in enumerate(cab) if c not in quitar]
     filas = [[f[i] for i in dejar] for f in filas]
     ruta = tmp_path / f"leads.{formato}"
@@ -1259,3 +1268,105 @@ def test_tarjeta_con_citas_provisionales_y_sin_walcu(pg, panel_url, conc):
     p = _tarjeta(html, "VW [VN][2026] Polo noviembre")
     assert p["Leads"].startswith("15") and "según Meta" in p["Leads"]
     assert p["Citas"] == "—" and p["€ / cita"] == "—" and p["€ / lead"] == "7 €"
+
+
+# ---- lectura de las exportaciones tal como llegan: fila de título, alias de columnas y nombres con «(ID n)»
+
+def _resultado(tmp_path, conc, wa, capsys, **kw):
+    carpeta = tmp_path / str(len(list(tmp_path.iterdir())))
+    carpeta.mkdir()
+    entrada, negs = _citas(carpeta, conc, **kw)
+    salida, ventas = carpeta / "w.csv", carpeta / "v.csv"
+    assert wa.main([entrada, str(salida), "--negociaciones", negs, "--ventas", str(ventas)]) == 0, capsys.readouterr().err
+    capsys.readouterr()
+    return salida.read_text(), ventas.read_text()
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx"])
+@pytest.mark.parametrize("titulo", [None, "csv_trattative_20261206"])
+@pytest.mark.parametrize("estado", ["Estado", "Estado de la negociación", "ESTADO  de la Negociacion"])
+def test_negociaciones_con_titulo_y_estado_de_la_negociacion(tmp_path, conc, capsys, wa, formato, titulo, estado):
+    """El xlsx de negociaciones como sale de Numbers (fila 1 con el nombre de la tabla, combinada; encabezados en la 2)
+    y con «Estado de la negociación»: las mismas cifras que con encabezados en la fila 1 y «Estado»."""
+    referencia = _resultado(tmp_path, conc, wa, capsys, formato="csv")
+    assert referencia[1].splitlines()[1:] == ["2026-11-23,VN,Golf,3"]
+    assert _resultado(tmp_path, conc, wa, capsys, formato=formato, titulo_neg=titulo, estado_neg=estado) == referencia
+
+
+def test_alias_de_estado_en_la_configuracion(wa):
+    """Los alias van en la configuración, no en el código."""
+    assert "Estado de la negociación" in wa.cargar_config()["negociaciones"]["columnas"]["estado"]
+    codigo = Path(wa.__file__).read_text(encoding="utf-8").replace(wa.__doc__, "")     # fuera de la documentación
+    assert "Estado de la negociación" not in codigo
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx"])
+def test_varias_filas_antes_de_los_encabezados(tmp_path, wa, formato):
+    filas = [["Informe"], [], ["Exportado el 06-12-2026"], ["ID Origen Lead", "Estado de la negociación", "Modelo"],
+             ["L1", "En curso", "Golf"], ["L2", "Cerrada / Vendido", "Polo"]]
+    ruta = tmp_path / f"n.{formato}"
+    if formato == "xlsx":
+        _xlsx(ruta, filas, "A1:C1")
+    else:
+        ruta.write_text("\n".join(";".join(f) for f in filas), encoding="utf-8")
+    cols = {"lead": "ID Origen Lead", "estado": ["Estado de la negociación", "Estado"], "modelo": "Modelo"}
+    assert list(wa.leer(ruta, cols, que="negociaciones")) == [
+        {"lead": "L1", "estado": "En curso", "modelo": "Golf"},
+        {"lead": "L2", "estado": "Cerrada / Vendido", "modelo": "Polo"}]
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx"])
+def test_el_error_dice_que_fichero_y_en_que_filas(tmp_path, conc, capsys, wa, formato):
+    entrada, negs = _citas(tmp_path, conc, formato, id_lead="ID", titulo_neg="csv_trattative_x",
+                           estado_neg="Situación")
+    assert wa.main([entrada, str(tmp_path / "w.csv"), "--negociaciones", negs]) == 1
+    err = capsys.readouterr().err
+    assert "faltan columnas en la exportación de negociaciones" in err
+    assert "encabezados buscados en las filas 1 a" in err and "la que más se parece es la 2" in err
+    assert "«Estado de la negociación» o «Estado»" in err and "leads" not in err
+    assert "Ana" not in err and "Pérez" not in err                     # nunca un dato de una fila
+    # En la de leads (sin «Estado»): lo dice
+    entrada, negs = _citas(tmp_path, conc, formato)
+    texto = Path(entrada)
+    if formato == "csv":
+        texto.write_text(texto.read_text(encoding="utf-8").replace(";Estado;", ";Otra;"), encoding="utf-8")
+    else:
+        cab = ["ID", "Origen", "Detalle campaña"]
+        _xlsx(texto, [cab, ["L1", conc.web, "Golf"]])
+    assert wa.main([entrada, str(tmp_path / "w.csv")]) == 1
+    err = capsys.readouterr().err
+    assert "faltan columnas en la exportación de leads" in err and "negociaciones" not in err
+
+
+def test_mas_alla_de_las_diez_primeras_filas_no_se_buscan(tmp_path, wa):
+    ruta = tmp_path / "n.csv"
+    ruta.write_text("\n".join(["x"] * 10 + ["ID Origen Lead;Estado", "L1;En curso"]), encoding="utf-8")
+    with pytest.raises(wa.ErrorExportacion, match=r"de negociaciones \(encabezados buscados en las filas 1 a 10"):
+        list(wa.leer(ruta, {"lead": "ID Origen Lead", "estado": "Estado"}, que="negociaciones"))
+
+
+LEADS_SUFIJO = [   # (llamante, vendedor, sede, origen): fuera los cuatro primeros
+    ("Marta Núñez (ID 123)", "Marta Núñez", "Sevilla", "Facebook"),
+    ("Marta Nunez (ID 123)", "Marta Núñez", "Sevilla", "Facebook"),          # sin acentos
+    ("MARTA NÚÑEZ (id 7)", "marta núñez", "Sevilla", "Facebook"),            # mayúsculas distintas
+    ("Marta  Núñez  ( ID 123 )", "Marta   Núñez", "Sevilla", "Facebook"),     # espacios dobles
+    ("Marta Núñez (ID 123)", "Luis Romero", "Sevilla", "Facebook"),          # personas distintas: se queda
+    ("Luis Romero (ID 9)", "Luis Romero", "Sevilla", "Facebook"),            # la misma, pero no está en la lista: se queda
+    ("Marta Núñez (ID 123) Gil", "Marta Núñez", "Sevilla", "Facebook")]      # el sufijo no va al final: se queda
+
+
+@pytest.mark.parametrize("formato", ["csv", "xlsx"])
+def test_consultas_generales_con_el_sufijo_id_del_llamante(tmp_path, conc, capsys, wa, monkeypatch, formato):
+    salida = tmp_path / "w.csv"
+    assert wa.main([_excl(tmp_path, monkeypatch, conc, formato, leads=LEADS_SUFIJO), str(salida)]) == 0
+    assert sum(int(f["leads"]) for f in _filas(salida.read_text()).values()) == 3
+    registro = capsys.readouterr().out
+    assert "Leads leídos: 7;" in registro and "en llamante y vendedor (no cuentan): 4;" in registro
+    for personal in ("Marta", "Núñez", "Romero", "ID 123"):
+        assert personal not in registro and personal not in salida.read_text()
+
+
+def test_sufijo_de_persona_en_la_configuracion(wa):
+    assert wa.cargar_config()["sufijo_persona"]
+    codigo = Path(wa.__file__).read_text(encoding="utf-8")
+    assert not re.search(r"re\.compile\(r?[\"'][^\"']*ID", codigo)          # el patrón no está en el código
