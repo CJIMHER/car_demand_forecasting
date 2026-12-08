@@ -1,5 +1,33 @@
 # Cambios
 
+## 2026-12-08 · Nueva vista de Dirección (rama hito-1b-direccion-2)
+
+- **Parámetros de negocio** por tipo (objetivo de ventas, presupuesto, margen, coste por cita y coste fijo): de partida en
+  `config/direccion.yaml`; Dirección los cambia en el panel (roles de dirección y técnico, números ≥ 0) y cada cambio,
+  con quién y cuándo, vale desde ese mes (`direccion_parametro`, solo añadir; migración 0030).
+- **Dirección con cuatro pestañas** (`?pestana=`), en móvil primero y VN y VO siempre por separado:
+  - **Hoy hay que decidir**: como mucho tres avisos, de más a menos euros en juego, con quién lo lleva y qué hacer (gasto
+    frente al presupuesto, ventas frente al objetivo, canal poco rentable, Google Ads sin citas, stock de VO viejo y los
+    avisos del motor que lista la configuración, detrás por prioridad).
+  - **Estadísticas**: retorno total y por canal, coste por venta de anuncios y completo (ámbar o rojo frente al margen),
+    coste por cita, ventas frente al objetivo, gasto frente al presupuesto y rotación de nuestro stock; del mes, de los 3
+    últimos meses y del año, frente al año anterior; rotación de la competencia con su fecha. Vendedores y formulario de
+    parámetros, solo dirección y técnico.
+  - **Stock**: por modelo, unidades, mediana de días, precio frente a la competencia y cobertura; en VO, los coches uno
+    a uno.
+  - **Predicción**: mes en curso y siguiente, con banda, probabilidad de llegar al objetivo e inversión extra con tope.
+  Los bloques que ya había siguen, repartidos entre las pestañas. Textos en `config/mensajes_direccion.yaml`; el detalle
+  de las fórmulas, solo para el rol técnico. Lo que no tiene datos sale «—» con el motivo.
+- **Tablas nuevas del contrato**: `panel_direccion_mes` (meses por canal y tipo, `ingesta/direccion.py`, con los hechos
+  de la comparación anual) y `panel_vendedor_mes`. `panel_mercado_modelo` y `panel_modelo` llevan los días de nuestro
+  stock; `panel_mercado_modelo`, la rotación de la competencia.
+- **Vendedores**: `make walcu-agregar … VENDEDORES=…` escribe `walcu_vendedor_semana` (semana, vendedor, tipo,
+  negociaciones, vendidas) con las mismas exclusiones; `make walcu-vendedores-cargar FICHERO=…`.
+- **Resumen de los lunes por Telegram** al grupo de Dirección (09:15, tras el motor de alertas; como mucho 10 líneas):
+  los avisos y cuatro cifras por tipo. `make resumen-direccion [FORZAR=1] [SIN_TELEGRAM=1]`.
+- Cargar facturas de Google Ads rehace ahora también la comparación anual y Dirección (antes, solo Google Ads).
+- Decisiones: `docs/hitos/hito_1b_direccion_2_resumen.md`.
+
 ## 2026-12-06 · Canales, sedes, reintentos de Meta y pestañas (rama hito-1b-canales-pestanas)
 
 - **A. Atribución por canal**: Google Ads son todas las webs del grupo (`google_ads.origenes` y `patrones` de

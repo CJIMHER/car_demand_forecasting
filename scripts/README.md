@@ -73,6 +73,11 @@ de la semana ISO de la fecha del lead), origen, campaña y tipo, y escribe el CS
   motivos de fracaso que se repiten (al menos 5 veces), para ajustar la configuración. Antes de escribir, el
   CSV pasa la misma validación que en el servidor (`ingesta/walcu.py`).
 
+- **Vendedores** (`VENDEDORES=…`, `--vendedores`): negociaciones abiertas (por semana de apertura) y vendidas (por
+  semana de cierre) de cada vendedor y tipo, con las mismas exclusiones que el resto, para
+  `make walcu-vendedores-cargar`. Es el único CSV con el nombre del vendedor (personal del concesionario, no un
+  cliente); sin vendedor en Walcu, «(sin vendedor)».
+
 Los estados, tipos y motivos son texto que configura cada concesionario en Walcu: la primera vez,
 comprobar con lo que escribe el script y ajustar `config/walcu_export.yaml`.
 

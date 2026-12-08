@@ -104,6 +104,12 @@ Después, todas las tablas del bloque se leen solo con ese origen. En consecuenc
 
 | Vista | Bloque | Tablas |
 | --- | --- | --- |
+| Dirección | Cuatro subpestañas (`?pestana=` decidir, estadisticas, stock o prediccion): el HTML lleva las cuatro y solo la activa está a la vista; el selector de tipo conserva la subpestaña | — |
+| Dirección · Hoy hay que decidir | Como mucho tres avisos, de más a menos euros en juego, con quién lo lleva y qué hacer: gasto frente al presupuesto, ventas frente al objetivo, canal poco rentable, Google Ads sin citas, stock de VO viejo y avisos del motor (detrás, por prioridad) | `panel_direccion_mes` (y `direccion_parametro`, `panel_prevision_modelo`, `panel_precio_vo` y `alertas`) |
+| Dirección · Estadísticas | Por tipo: retorno total y por canal, coste por venta de anuncios y completo (ámbar o rojo frente al margen), coste por cita, ventas frente al objetivo, gasto frente al presupuesto y rotación de nuestro stock; del mes en curso, de los 3 últimos meses cerrados y del año, frente al año anterior. Rotación de la competencia con su fecha | `panel_direccion_mes` (y `direccion_parametro`, `panel_salidas_stock`, `panel_mercado_modelo`) |
+| Dirección · Estadísticas (solo dirección y técnico) | Vendedores: citas por venta de cada vendedor, 3 últimos meses y año, frente a la media del equipo; formulario de los parámetros de negocio con su historial | `panel_vendedor_mes`; `direccion_parametro` |
+| Dirección · Stock | Por modelo, VN y VO: unidades, mediana de días, precio frente a la competencia y cobertura; en VO, al pulsar un modelo, sus coches uno a uno. Fecha de la competencia a la vista | `panel_modelo` (y los coches, `panel_precio_vo`) |
+| Dirección · Predicción | Por tipo, el mes en curso y el siguiente: leads, citas y ventas con su banda, probabilidad de llegar al objetivo e inversión extra para llegar (con tope) | `panel_direccion_mes` y `panel_prevision_modelo` (la posterior de Meta, si está validada) |
 | Dirección | Tarjeta de stock, tarjeta de antigüedad, stock por días en exposición (el stock del CRM: API de Walcu) | `panel_stock_vehiculo` |
 | Dirección | Tarjeta «Ventas del mes»: las del CRM o, sin ellas, «Salidas del mes» (estimación) | `panel_ventas_crm` y `panel_salidas_stock` |
 | Dirección | Bloque «Ventas del CRM» por mes, tipo y modelo (solo si hay ventas del CRM) | `panel_ventas_crm` |
@@ -571,11 +577,48 @@ La rehace `ingesta/modelos.py` con origen `real` en el precálculo de Mercado, t
   4 últimas semanas, las 4 anteriores y el año en curso; `ventas_6m` (26 semanas), `walcu_hasta`, `negociaciones_hasta`.
 - **Tendencia** (Google Trends, última entrega): `atencion_4s` y `atencion_12s`, búsquedas del propio modelo de las 4
   últimas semanas y de las 12 anteriores; `trends_dia`.
+- **Días en stock** (Dirección, pestaña Stock): `dias_propio`, mediana de días publicados de nuestros anuncios del modelo
+  (`panel_mercado_modelo.dias_mediana_propios`), y `dias_propio_cota` (es «al menos»).
 - NULL: sin datos de esa fuente (el panel escribe «—» con el motivo, nunca 0).
 - **Candidatos** (Marketing): señales verde, ámbar o rojo de stock (meses de cobertura), precio frente al mercado y
   tendencia con los umbrales de `config/candidatos.yaml`; las frases, de `config/mensajes_marketing.yaml`
   (`candidatos`), sin umbrales. Recomendado: más de 2 meses de cobertura, precio como mucho un 3 % por encima y
   búsquedas que no bajan. Primero los recomendados, por cobertura.
+
+### panel_direccion_mes · Dirección: meses por canal y tipo
+
+La rehace `ingesta/direccion.py` con origen `real` al final de cada `referencias_meta.actualizar` (cargas de Walcu, de
+negociaciones, de etiquetas y de facturas, descargas de Meta y GA4, `make campanas`), con los mismos hechos que la
+comparación anual. `dia`: el corte.
+
+- **Grano**: mes × periodo (`mes`: de enero del año anterior al mes del corte, este hasta el corte; `hasta_dia`: el mes
+  del corte un año antes, hasta el mismo día) × canal (`meta`, `google_ads`, `otros`) × tipo.
+- `hasta`; `gasto_cents` y `fuente_gasto` (otros, NULL); `leads`, `negociaciones` (abiertas) y `ventas` (cerradas como
+  vendidas); `semanas`, `semanas_walcu`, `semanas_negociaciones`. Una semana cuenta en el mes de su jueves. NULL: sin
+  datos de esa fuente en el mes (no es 0).
+- Los parámetros de negocio no están aquí: el panel los aplica con el valor de cada mes (`direccion_parametro`, con los
+  de partida de `config/direccion.yaml`), para que un cambio se vea en el momento. Cálculos en `analitica/direccion.py`:
+  ROI de un canal = (ventas × margen − (medios + citas × coste por cita)) ÷ (medios + citas × coste por cita); el
+  total, con Meta + Google Ads y el coste fijo; el mes en curso cuenta el fijo y el presupuesto en proporción a sus días.
+- **Previsión** (pestaña Predicción y aviso de ventas): lo ya cerrado del mes más lo que falta: Meta con su posterior
+  validada (`panel_prevision_modelo`) o, si no, como Google Ads y el resto, con la media por semana de los 3 últimos
+  meses cerrados (Poisson). Probabilidad de llegar = parte de las simulaciones con ventas ≥ objetivo. Inversión extra =
+  ventas que faltan × coste por venta (con citas) del canal de mejor retorno de los 3 últimos meses, como mucho el
+  presupuesto del mes otra vez.
+
+### panel_vendedor_mes · vendedores por mes
+
+La rehace `ingesta/direccion.py` tras `make walcu-vendedores-cargar` (y cada `referencias_meta.actualizar`), desde
+`walcu_vendedor_semana_vigente`. Grano: mes (el del jueves de la semana) × vendedor × tipo; `negociaciones` (abiertas) y
+`vendidas` (cerradas como vendidas). `dia`: el último día de la última semana cargada. El vendedor es personal del
+concesionario, no un cliente. Solo lo ven los roles de dirección y técnico.
+
+### direccion_parametro · parámetros de negocio (no es del contrato)
+
+Objetivo de ventas, presupuesto, margen, coste por cita y coste fijo, por tipo. Solo añadir: cada cambio desde el panel
+(roles de dirección y técnico) es una fila con `valor`, `desde` (el mes en que se hace), `usuario` y `cambiado_at`. El
+valor de un mes es el del último cambio que vale desde ese mes o antes; sin cambios, el de `config/direccion.yaml`. El
+panel puede leerla y añadir filas (`GRANT SELECT, INSERT`).
 
 ### panel_gads_campana · Calidad del clic de Google Ads
 

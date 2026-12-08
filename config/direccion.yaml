@@ -1,0 +1,76 @@
+# Vista de Dirección (panel/direccion.py y analitica/direccion.py) y su resumen de los lunes por Telegram
+# (alertas/resumen_direccion.py). Umbrales y reglas de dirección; los textos que se ven, sin umbrales ni fórmulas, están
+# en config/mensajes_direccion.yaml. Se lee en cada petición: no hace falta recalcular nada al cambiarlo.
+
+# Parámetros de negocio por tipo, al mes. Son los valores de partida: Dirección los cambia desde el panel (tabla
+# direccion_parametro, con quién y cuándo) y cada cambio vale desde el mes en que se hace. Estos valen para todos los
+# meses anteriores al primer cambio.
+parametros:
+  objetivo_ventas:    {VN: 8, VO: 5}           # coches al mes
+  presupuesto:        {VN: 5000, VO: 2500}     # euros al mes de marketing
+  margen:             {VN: 3300, VO: 1545}     # margen bruto por venta, en euros
+  coste_cita:         {VN: 15, VO: 15}         # coste de gestión por cita, en euros
+  coste_fijo:         {VN: 1483, VO: 740}      # euros al mes (gestión de leads y otros)
+
+# Qué gasto se compara con el presupuesto: «medios» (lo invertido en Meta y Google Ads) o «completo» (medios + citas ×
+# coste por cita + coste fijo).
+gasto_frente_a_presupuesto: medios
+
+# «Hoy hay que decidir»: como mucho `maximo` avisos, de más a menos euros en juego; los avisos del motor sin euros
+# van detrás, por su prioridad (de menor a mayor número).
+avisos:
+  maximo: 3
+  gasto:                         # gasto del año (meses cerrados) frente al presupuesto acumulado
+    por_encima_pct: 10           # más de un 10 % por encima: aviso
+    responsable: direccion
+  ventas:                        # ventas frente al objetivo
+    probabilidad_minima: 0.5     # previsión del mes con menos de un 50 % de llegar: aviso
+    tres_meses_minimo_pct: 80    # o los 3 últimos meses cerrados por debajo del 80 % del objetivo
+    responsable: ventas
+  canal:                         # ROI de un canal y tipo en los 3 últimos meses cerrados
+    revisar_por_debajo_pct: 50   # por debajo del 50 %: revisar
+    parar_por_debajo_pct: 0      # por debajo de 0: pararlo o rehacerlo
+    minimo_gasto: 500            # euros de medios en esos 3 meses para juzgarlo
+    responsable: marketing
+  # Google Ads sin citas: el último mes cerrado con inversión y ninguna negociación abierta de Google Ads (euros en
+  # juego: lo invertido ese mes)
+  gads_sin_citas:
+    responsable: marketing
+  # Stock de VO de más de `dias` días (precio provisional de nuestros VO: días en stock del CRM o, sin él, publicados)
+  stock_vo:
+    dias: 90
+    minimo: 1                    # coches para avisar
+    prioridad: 2
+    responsable: ventas
+  # Avisos que ya da el motor de alertas (alertas/reglas.yaml, por su id) que también salen aquí, con su prioridad
+  # (1 primero) y quién lo lleva. Solo los abiertos hoy y con datos reales; como no dicen euros, van detrás.
+  motor:
+    meta_c:                   {prioridad: 1, responsable: marketing}
+    riesgo_inmovilizacion:    {prioridad: 2, responsable: ventas}
+    vehiculo_envejecido:      {prioridad: 3, responsable: ventas}
+    ventas_fuera_banda:       {prioridad: 3, responsable: ventas}
+    meta_a:                   {prioridad: 4, responsable: marketing}
+    meta_d:                   {prioridad: 4, responsable: marketing}
+    meta_b:                   {prioridad: 5, responsable: marketing}
+    meta_f:                   {prioridad: 5, responsable: marketing}
+    caida_leads:              {prioridad: 5, responsable: marketing}
+    campana_general:          {prioridad: 6, responsable: marketing}
+    competidor_precio:        {prioridad: 6, responsable: ventas}
+    competidor_stock:         {prioridad: 7, responsable: ventas}
+    perdida_peso:             {prioridad: 7, responsable: ventas}
+
+# Estadísticas: el coste completo por venta en ámbar cuando llega al `ambar_pct` % del margen; en rojo si lo supera.
+coste_por_venta:
+  ambar_pct: 80
+
+# Predicción del mes en curso y del siguiente
+prediccion:
+  simulaciones: 2000
+  semilla: 20261208
+  intervalo: 0.8                 # banda: del percentil 10 al 90
+  meses_media: 3                 # Google Ads y otros canales: media de los 3 últimos meses cerrados
+  tope_presupuestos: 2           # la inversión extra no pasa del doble del presupuesto del mes
+
+# Resumen de los lunes por Telegram (grupo de Dirección, TELEGRAM_CHAT_DIRECCION)
+resumen:
+  maximo_lineas: 10

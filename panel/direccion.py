@@ -29,6 +29,7 @@ from panel import alertas as pal
 from panel import anual as pan
 from panel import campana_general as cg
 from panel import contrato
+from panel import direccion_pestanas as dp
 from panel import formato as fmt
 from panel import gads as ga
 from panel import negocio as ng
@@ -38,8 +39,12 @@ from panel import salidas as sal
 
 # Bloques cuya fuente real aún no existe: lo que dicen en vez de datos de ejemplo
 STOCK_INTERNO = "stock interno (API de Walcu)"
+DIRECCION_MES = "Meta, Google Ads y negociaciones de Walcu por fechas (make referencias-meta)"
 PENDIENTE = {"stock": STOCK_INTERNO, "antiguedad": STOCK_INTERNO, "edad": STOCK_INTERNO,
-             "ventas_mes": "predicción de ventas"}
+             "ventas_mes": "predicción de ventas",
+             "decidir": DIRECCION_MES, "estadisticas": DIRECCION_MES, "prediccion": DIRECCION_MES,
+             "stock_modelo": "stock por modelo (precálculo de Mercado y Walcu)",
+             "vendedores": "vendedores de Walcu (make walcu-vendedores-cargar)"}
 
 TRAMOS = (("0–30 días", 0, 30), ("31–60 días", 31, 60), ("61–90 días", 61, 90), ("Más de 90", 91, None))
 
@@ -94,9 +99,13 @@ def publicado(pg: psycopg.Connection, tipo: str) -> dict:
 
 
 def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, tipo: str, hoy: date,
-          modelo_vo: str | None = None, ejemplo: bool = True) -> dict:
-    """`ejemplo`: modo ejemplo explícito. Sin él, los bloques solo leen filas reales."""
+          modelo_vo: str | None = None, ejemplo: bool = True, pestana: str = "decidir", rol: str | None = None,
+          parametros: dict | None = None) -> dict:
+    """`ejemplo`: modo ejemplo explícito. Sin él, los bloques solo leen filas reales. `pestana`: la que está a la vista
+    (las cuatro van en la página; panel/direccion_pestanas.py). `rol`: los de dirección y técnico ven además los
+    vendedores y el formulario de los parámetros (`parametros`: el mensaje del último guardado)."""
     org = contrato.origenes(modos, "direccion", ejemplo)
+    pestana = pestana if pestana in dp.PESTANAS else "decidir"
     tipos = _tipos(tipo)
 
     # ---- stock: tarjetas y tramos de días en exposición (los tres bloques leen la misma tabla,
@@ -188,13 +197,31 @@ def datos(pg: psycopg.Connection, conc: Concesionario, modos: dict, tipo: str, h
     referencias = mk.referencias(pg, org["referencias"], tipo)
     trafico = mk.trafico(pg, org["trafico"], tipo) if org["trafico"] else ng.bloque(None, hay=False)
 
+    # ---- las cuatro pestañas (panel/direccion_pestanas.py)
+    precio = pr.bloque(pg, conc, org["precio"], modelo_vo, f"/direccion?tipo={tipo}&pestana=stock", "#direccion")
+    de_direccion = rol in dp.ROLES_DIRECCION
+    nuevos = {
+        "decidir": dp.decidir(pg, org["decidir"], org["precio"], tipo),
+        "estadisticas": dp.estadisticas(pg, org["estadisticas"], org["salidas"], tipo),
+        "stock_modelo": dp.stock(pg, org["stock_modelo"], tipo, precio, modelo_vo),
+        "prediccion": dp.prediccion(pg, org["prediccion"], tipo, tecnico=rol == "tecnico"),
+        "vendedores": dp.vendedores(pg, org["vendedores"], tipo) if de_direccion else None,
+        "parametros": (dp.parametros(pg, hoy, **(parametros or {})) if de_direccion else None),
+        "pestana": pestana, "pestanas": dp.pestanas(tipo, pestana),
+    }
+    for nombre, b in nuevos.items():
+        if isinstance(b, dict) and not b.get("hay", True) and nombre in PENDIENTE:
+            b["pendiente"] = PENDIENTE[nombre]
+
     return {
+        **nuevos,
         "tipo": tipo, "kpis": kpis, "marketing": marketing, "referencias": referencias, "trafico": trafico,
         "tipos": ng.selector_tipo("/direccion", tipo, "#direccion",
-                                  f"&{pr.PARAMETRO}={quote(modelo_vo, safe='')}" if modelo_vo else ""),
+                                  (f"&{pr.PARAMETRO}={quote(modelo_vo, safe='')}" if modelo_vo else "")
+                                  + f"&pestana={pestana}"),
         "fecha": fmt.fecha_larga(hoy),
         "ventas_mes": ventas_mes, "ventas_crm": ventas_crm, "salidas": salidas, "prevision": pv.direccion(pg, org["prevision"], tipo), "alertas": alertas, "edad": edad, "mercado": mercado(pg, conc, tipo),
-        "precio": pr.bloque(pg, conc, org["precio"], modelo_vo, f"/direccion?tipo={tipo}", "#direccion"),
+        "precio": precio,
         "campana_general": cg.bloque(pg, org["campana_general"], tipo),
         "google_ads": ga.ultimos(pg, org["google_ads"], tipo, conc),
         "anual": pan.direccion(pg, org["anual"], tipo),

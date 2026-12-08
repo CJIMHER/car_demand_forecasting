@@ -2,12 +2,14 @@
 
 Uso:
   .venv/bin/python scripts/walcu_agregar.py ENTRADA.xlsx|ENTRADA.csv SALIDA.csv [--excluidos FICHERO]
-  make walcu-agregar ENTRADA=… SALIDA=… [NEGOCIACIONES=… [VENTAS=…] [NEGOCIACIONES_SEMANA=…]] [EXCLUIDOS=…]
+  make walcu-agregar ENTRADA=… SALIDA=… [NEGOCIACIONES=… [VENTAS=…] [NEGOCIACIONES_SEMANA=…] [VENDEDORES=…]] [EXCLUIDOS=…]
       Con NEGOCIACIONES (--negociaciones), un lead tiene negociación si lo dice su «Id negociación creada» o si hay una
       negociación con su identificador en «ID Origen Lead». Con VENTAS (--ventas), escribe también el CSV de ventas, y
       con NEGOCIACIONES_SEMANA (--negociaciones-semana), el de negociaciones por semana de apertura y de cierre
       (semana, fecha, origen, tipo, modelo, n; «Fecha Negociación» y «Origen Negociación»), para
-      make walcu-negociaciones-cargar.
+      make walcu-negociaciones-cargar. Con VENDEDORES (--vendedores), el de negociaciones abiertas y vendidas por
+      semana, vendedor y tipo (semana, vendedor, tipo, negociaciones, vendidas; «Vendedor»), para
+      make walcu-vendedores-cargar: es el único CSV que lleva el nombre del vendedor (personal del concesionario).
       Escribe además <SALIDA>_web_etiqueta.csv: leads de la web por semana, tipo y etiqueta UTM (etiquetas_web de
       config/walcu_export.yaml), para  make walcu-etiqueta-cargar. Sin las columnas UTM en la exportación, no.
   .venv/bin/python scripts/walcu_agregar.py --negociaciones NEGOCIACIONES.xlsx --ventas VENTAS.csv [--excluidos …]
@@ -603,6 +605,7 @@ class Agregador:
 
 
 SIN_MODELO_VENTAS = "(sin modelo)"
+SIN_VENDEDOR = "(sin vendedor)"
 
 
 class Negociaciones:
@@ -628,6 +631,7 @@ class Negociaciones:
         self.canales: Counter = Counter()
         self.filas: Counter = Counter()          # (semana de la venta, tipo, modelo) → ventas
         self.semana: Counter = Counter()         # (semana, apertura | cierre_vendida, origen, tipo, modelo) → n
+        self.vendedores: Counter = Counter()     # (semana, vendedor, tipo, negociaciones | vendidas) → n
         self.cuentas: Counter = Counter()
         self.tipos_vistos: Counter = Counter()
 
@@ -696,6 +700,8 @@ class Negociaciones:
             origen_crudo = original if enlazada else origen_crudo
         origen = origen_escrito(origen_crudo, self.origenes, self.conc)
         self.canales[self.cruce.canal(origen, self.conc)] += 1
+        vendedor = (re.sub(r"\s+", " ", str(neg.get("comercial") or "")).strip() or SIN_VENDEDOR
+                    if "comercial" in neg else None)
         if "fecha_apertura" in neg:
             d = fecha(neg.get("fecha_apertura") or "")
             if d is None:
@@ -703,6 +709,8 @@ class Negociaciones:
             else:
                 self.semana[(lunes(d), "apertura", origen, tipo, modelo)] += 1
                 self.cuentas["abiertas"] += 1
+                if vendedor:
+                    self.vendedores[(lunes(d), vendedor, tipo, "negociaciones")] += 1
         if not vendida:
             return
         d = fecha(neg.get("fecha_cierre") or "")
@@ -712,6 +720,8 @@ class Negociaciones:
         self.filas[(lunes(d), tipo, modelo)] += 1
         self.semana[(lunes(d), "cierre_vendida", origen, tipo, modelo)] += 1
         self.cuentas["ventas"] += 1
+        if vendedor:
+            self.vendedores[(lunes(d), vendedor, tipo, "vendidas")] += 1
 
     def csv(self) -> bytes:
         salida = io.StringIO()
@@ -729,6 +739,18 @@ class Negociaciones:
         w.writerow(walcu_negociaciones.COLUMNAS)
         for clave, n in sorted(self.semana.items()):
             w.writerow([*clave, n])
+        return salida.getvalue().encode("utf-8")
+
+    def csv_vendedores(self) -> bytes:
+        """CSV de make walcu-vendedores-cargar: negociaciones abiertas y vendidas por semana, vendedor y tipo."""
+        from ingesta import walcu_vendedores
+        claves = sorted({k[:3] for k in self.vendedores})
+        salida = io.StringIO()
+        w = csv.writer(salida, lineterminator="\n")
+        w.writerow(walcu_vendedores.COLUMNAS)
+        for semana, vendedor, tipo in claves:
+            w.writerow([semana, vendedor, tipo, self.vendedores[(semana, vendedor, tipo, "negociaciones")],
+                        self.vendedores[(semana, vendedor, tipo, "vendidas")]])
         return salida.getvalue().encode("utf-8")
 
     def registro(self) -> str:
@@ -755,8 +777,10 @@ def lunes(d: date) -> str:
 
 def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | None = None,
                           excluidos: frozenset[str] = frozenset(), por_semana: bool = False,
-                          origen_lead: dict[str, str] | None = None) -> tuple[Negociaciones, list[str]]:
-    """`por_semana`: hace falta la fecha y el origen de la negociación (para walcu_negociaciones_semana)."""
+                          origen_lead: dict[str, str] | None = None,
+                          por_vendedor: bool = False) -> tuple[Negociaciones, list[str]]:
+    """`por_semana`: hace falta la fecha y el origen de la negociación (para walcu_negociaciones_semana).
+    `por_vendedor`: hacen falta además el vendedor y la fecha de apertura (para walcu_vendedor_semana)."""
     cfg = cfg or cargar_config()
     neg = Negociaciones(cfg, conc or cc.cargar(), excluidos)
     neg.origen_lead = origen_lead or {}
@@ -767,7 +791,9 @@ def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Conce
         opcionales |= {"lead"}
     if por_semana:
         opcionales -= {"fecha_apertura", "origen"}
-    if not excluidos:
+    if por_vendedor:
+        opcionales -= {"fecha_apertura", "comercial"}
+    elif not excluidos:
         columnas.pop("comercial", None)
     vistas: set[str] = set()
     for fila in leer(entrada, columnas, opcionales):
@@ -827,9 +853,11 @@ def main(argv=None) -> int:
     parser.add_argument("--ventas", type=Path, help="con --negociaciones: CSV de ventas que se escribe")
     parser.add_argument("--negociaciones-semana", type=Path, dest="semana",
                         help="con --negociaciones: CSV de negociaciones por semana de apertura y de cierre que se escribe")
+    parser.add_argument("--vendedores", type=Path,
+                        help="con --negociaciones: CSV de negociaciones y vendidas por semana y vendedor que se escribe")
     args = parser.parse_args(argv)
-    if (args.ventas or args.semana) and not args.negociaciones:
-        parser.error("con --ventas o --negociaciones-semana hace falta --negociaciones")
+    if (args.ventas or args.semana or args.vendedores) and not args.negociaciones:
+        parser.error("con --ventas, --negociaciones-semana o --vendedores hace falta --negociaciones")
     if args.negociaciones and not args.entrada:
         return _main_negociaciones(args)
     if not (args.entrada and args.salida):
@@ -841,7 +869,7 @@ def main(argv=None) -> int:
         etiquetas = ag.csv_etiquetas()
         if etiquetas is not None:
             walcu_etiqueta.validar(etiquetas)
-        ventas = _preparar_ventas(args, ag.origen_por_lead) if args.ventas or args.semana else None
+        ventas = _preparar_ventas(args, ag.origen_por_lead) if args.ventas or args.semana or args.vendedores else None
     except (ErrorExportacion, walcu.ErrorWalcu, OSError, zipfile.BadZipFile, KeyError) as exc:
         print(f"No se ha escrito nada: {type(exc).__name__ if isinstance(exc, KeyError) else exc}", file=sys.stderr)
         return 1
@@ -869,9 +897,10 @@ def main(argv=None) -> int:
 def _preparar_ventas(args, origen_lead: dict[str, str] | None = None):
     """La exportación de negociaciones, agregada y validada como en el servidor: (neg, avisos, [(ruta, contenido,
     cómo se carga)])."""
-    from ingesta import walcu_negociaciones, walcu_ventas
+    from ingesta import walcu_negociaciones, walcu_vendedores, walcu_ventas
     neg, avisos = agregar_negociaciones(args.negociaciones, excluidos=leer_excluidos(args.excluidos),
-                                        por_semana=bool(args.semana), origen_lead=origen_lead)
+                                        por_semana=bool(args.semana), origen_lead=origen_lead,
+                                        por_vendedor=bool(args.vendedores))
     salidas = []
     if args.ventas:
         v = walcu_ventas.validar(neg.csv())
@@ -884,12 +913,19 @@ def _preparar_ventas(args, origen_lead: dict[str, str] | None = None):
         semanas = sorted({f["semana"] for f in filas})
         salidas.append((args.semana, neg.csv_semana(), "walcu-negociaciones-cargar",
                         f"{len(filas)} filas, de la semana del {semanas[0]:%d-%m-%Y} a la del {semanas[-1]:%d-%m-%Y}"))
+    if args.vendedores:
+        filas = walcu_vendedores.validar(neg.csv_vendedores())
+        semanas = sorted({f["semana"] for f in filas})
+        salidas.append((args.vendedores, neg.csv_vendedores(), "walcu-vendedores-cargar",
+                        f"{len(filas)} filas, {len({f['vendedor'] for f in filas})} vendedores, de la semana del "
+                        f"{semanas[0]:%d-%m-%Y} a la del {semanas[-1]:%d-%m-%Y}"))
     return neg, avisos, salidas
 
 
 def _main_negociaciones(args) -> int:
-    if not (args.ventas or args.semana):
-        print("Con --negociaciones hace falta --ventas SALIDA.csv o --negociaciones-semana SALIDA.csv", file=sys.stderr)
+    if not (args.ventas or args.semana or args.vendedores):
+        print("Con --negociaciones hace falta --ventas SALIDA.csv, --negociaciones-semana SALIDA.csv o --vendedores "
+              "SALIDA.csv", file=sys.stderr)
         return 1
     try:
         ventas = _preparar_ventas(args)

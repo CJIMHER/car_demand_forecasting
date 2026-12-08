@@ -27,7 +27,9 @@ case "$TAREA" in
   # y ventas, antes de las alertas de las 09:15. Si falla uno, el otro se intenta igual.
   precalcular) python -m analitica.mercado --ultimos 8; R1=$?; python -m analitica.prevision; R2=$?
                [ "$R1" -eq 0 ] && [ "$R2" -eq 0 ] ;;
-  alertas)   python -m alertas.motor ;;
+  # Motor de alertas y, los lunes, el resumen de Dirección (con los avisos del día)
+  alertas)   python -m alertas.motor; R1=$?; python -m alertas.resumen_direccion; R2=$?
+             [ "$R1" -eq 0 ] && [ "$R2" -eq 0 ] ;;
   meta)      python -m ingesta.meta ;;
   ga4)       python -m ingesta.ga4 ;;
   walcu_api) python -m ingesta.walcu_api incremental ;;

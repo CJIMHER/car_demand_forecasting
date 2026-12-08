@@ -18,7 +18,8 @@ PATH=/usr/local/bin:/usr/bin:/bin
 # Precálculo del panel (tablas panel_mercado_*): los 8 últimos días, con la carga ya comprobada; después, la
 # previsión de leads, citas y ventas de Meta (analitica/prevision.py)
 10 9 * * * cdf /app/infra/jobs/tarea.sh precalcular
-# Motor de alertas y envío por Telegram por rol, con el precálculo ya hecho
+# Motor de alertas y envío por Telegram por rol, con el precálculo ya hecho; los lunes, también el resumen de
+# Dirección (alertas/resumen_direccion.py)
 15 9 * * * cdf /app/infra/jobs/tarea.sh alertas
 # Avisos de los botones de Ventas (el panel no tiene el token de Telegram): cada minuto
 * * * * * cdf /app/infra/jobs/tarea.sh avisos

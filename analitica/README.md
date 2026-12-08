@@ -164,6 +164,16 @@ frente a hace 30 días: CRM o, sin él, nuestros anuncios en la web) y temporada
 los motivos en lenguaje de negocio, lo pendiente, la próxima temporada y las cifras (solo técnico). Pruebas:
 `tests/test_campana_general.py`.
 
+## direccion.py · cálculos de la vista de Dirección y de su resumen de los lunes
+
+Sobre `panel_direccion_mes` (`ingesta/direccion.py`) y los parámetros de negocio con historial (`direccion_parametro`;
+de partida, `config/direccion.yaml`): ROI por canal y total, coste por venta de anuncios y completo, avisos de «Hoy hay
+que decidir» ordenados por euros en juego (gasto frente al presupuesto, ventas frente al objetivo, canal poco rentable,
+Google Ads sin citas, stock de VO viejo y los del motor que lista la configuración), y la previsión del mes en curso y
+del siguiente: lo ya cerrado más lo que falta, con la posterior de Meta si está validada y la media de los 3 últimos
+meses para el resto; probabilidad de llegar al objetivo e inversión extra con tope. Lo usan el panel
+(`panel/direccion_pestanas.py`) y `alertas/resumen_direccion.py`. Pruebas: `tests/test_direccion.py`.
+
 ## ga4_intencion.py · informe de las señales de intención de GA4 (`make ga4-intencion-informe`)
 
 Análisis, sin tocar la previsión ni el panel: escribe `salidas/ga4_intencion_<día>.txt`. Protocolo fijado de

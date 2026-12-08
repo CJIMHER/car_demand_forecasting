@@ -298,7 +298,7 @@ def test_cada_bloque_de_ejemplo_lleva_su_etiqueta_y_la_vista_la_banda(pg, datos,
                 origen, trozo = b["campana_general"]
                 assert origen == "real" and ETIQUETA not in trozo and "Campaña general" in trozo, url
             # Modelo a modelo y los candidatos: también salen del precálculo de Mercado (real)
-            for nombre in {"modelos", "candidatos"} & esperados:
+            for nombre in {"modelos", "candidatos", "stock_modelo"} & esperados:
                 esperados.discard(nombre)
                 origen, trozo = b[nombre]
                 assert origen == "real" and ETIQUETA not in trozo, (url, nombre)
@@ -694,12 +694,12 @@ def test_al_sustituir_por_filas_reales_el_bloque_pierde_la_etiqueta(pg, panel_ur
     a_real(pg, "panel_ventas_mes", "panel_alertas", "panel_precio_vo", "panel_campana_semana", "panel_referencia_meta",
            "panel_trafico_canal_dia", "panel_salidas_stock", "panel_prevision_semana",
            "panel_prevision_modelo", "panel_ventas_crm", "panel_campana_general", "panel_gads_mes",
-           "panel_comparacion_anual")
+           "panel_comparacion_anual", "panel_direccion_mes", "panel_vendedor_mes", "panel_modelo")
     html = dire.get("/direccion").text
     assert _ve(dire, "/direccion") and BANDA not in html and ETIQUETA not in html
     assert 'href="/direccion"' in html
     # 3. Ventas: el detalle lee dos tablas; con una real, el bloque es real y no mezcla
-    a_real(pg, "panel_riesgo_vehiculo", "panel_modelo")
+    a_real(pg, "panel_riesgo_vehiculo")                                # panel_modelo ya es real (Dirección)
     b = bloques(tec.get("/ventas").text)
     assert {n: b[n][0] for n in ("resumen", "lista", "detalle")} == {"resumen": "real", "lista": "real", "detalle": "real"}
     assert "Sin curva de su grupo todavía" in b["detalle"][1] and ETIQUETA not in b["detalle"][1]

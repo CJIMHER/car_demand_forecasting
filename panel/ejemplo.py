@@ -541,7 +541,34 @@ def generar(hoy: date, conc: Concesionario) -> dict[str, list[dict]]:
     _google_ads(filas, hoy)
     _comparacion_anual(filas, hoy)
     _modelos(filas, hoy, conc)
+    _direccion(filas, hoy)
     return filas
+
+
+def _direccion(filas: dict[str, list[dict]], hoy: date) -> None:
+    """Meses por canal y tipo (Dirección) y vendedores por mes: cifras fijas, sin azar."""
+    from ingesta import direccion as idir
+    corte = hoy - timedelta(days=2)
+    base = {("meta", "VN"): (2400, 30, 14, 4), ("google_ads", "VN"): (3800, 26, 11, 3), ("otros", "VN"): (None, 12, 5, 1),
+            ("meta", "VO"): (1500, 18, 7, 1), ("google_ads", "VO"): (950, 10, 4, 2), ("otros", "VO"): (None, 9, 3, 1)}
+    for i, (mes, periodo, hasta) in enumerate(idir.meses(corte)):
+        fr = min(1.0, hasta.day / idir.fin_de_mes(mes).day)
+        for (canal, tipo), (g, leads, negs, ventas) in base.items():
+            k = 1 + ((i * 7 + len(canal)) % 5 - 2) / 10
+            filas["panel_direccion_mes"].append({
+                "dia": corte, "mes": mes, "periodo": periodo, "hasta": hasta, "canal": canal, "tipo": tipo,
+                "gasto_cents": None if g is None else round(g * k * fr * 100),
+                "fuente_gasto": None if g is None else ("api" if canal == "meta" else "facturas"),
+                "leads": round(leads * k * fr), "negociaciones": round(negs * k * fr), "ventas": round(ventas * k * fr),
+                "semanas": 4, "semanas_walcu": 4, "semanas_negociaciones": 4})
+    mes = date(hoy.year - 1, 1, 1)
+    while mes < hoy.replace(day=1):
+        for j, vendedor in enumerate(("Vendedor A", "Vendedor B", "Vendedor C")):
+            for tipo in ("VN", "VO"):
+                filas["panel_vendedor_mes"].append({"dia": hoy - timedelta(days=2), "mes": mes, "vendedor": vendedor,
+                                                    "tipo": tipo, "negociaciones": 6 + j * 2 + mes.month % 3,
+                                                    "vendidas": 1 + (j + mes.month) % 3})
+        mes = idir.fin_de_mes(mes) + timedelta(days=1)
 
 
 def _euros(cents: int) -> str:
@@ -865,7 +892,8 @@ def _modelos(filas: dict[str, list[dict]], hoy: date, conc: Concesionario) -> No
                 "leads_anio": 240 + i * 11, "negociaciones_4s": 6 + i % 4, "negociaciones_4s_ant": 5 + (i * 2) % 5,
                 "negociaciones_anio": 70 + i, "ventas_4s": 2 + i % 3, "ventas_4s_ant": 2 + (i + 1) % 3,
                 "ventas_anio": ventas * 2, "walcu_hasta": semana_fin, "negociaciones_hasta": semana_fin,
-                "atencion_4s": 40 + (i * 9) % 25, "atencion_12s": 45, "trends_dia": hoy - timedelta(days=20)})
+                "atencion_4s": 40 + (i * 9) % 25, "atencion_12s": 45, "trends_dia": hoy - timedelta(days=20),
+                "dias_propio": 18 + (i * 13) % 70, "dias_propio_cota": i == 2})
     desde = semana_fin - timedelta(days=13 * 7 - 1)
     for tipo, base in (("VN", 900), ("VO", 300)):
         for campana, parte in (("(todas las de Google Ads)", 10), ("Búsqueda marca", 6), ("Performance Max", 3)):

@@ -99,9 +99,18 @@ Textos por rol: una regla con `texto_tecnico` en `reglas.yaml` da ese texto (cif
 rol técnico y `texto` a los demás. Las de las campañas de Meta llevan en `texto` el diagnóstico y las acciones de
 `config/mensajes_marketing.yaml` (`panel/mensajes.py`), sin umbrales ni nombres de reglas.
 
+### Resumen de Dirección de los lunes (resumen_direccion.py)
+
+Los lunes, la tarea de alertas de las 09:15, después del motor, envía al grupo de Dirección (`TELEGRAM_CHAT_DIRECCION`;
+sin él, al técnico con «[Para dirección]») como mucho 10 líneas: los avisos de «Hoy hay que decidir» con quién los lleva
+y, por tipo, ventas del mes frente al objetivo, previsión de fin de mes, gasto del año frente al presupuesto y retorno
+de los 3 últimos meses. Los mismos cálculos que el panel (`analitica/direccion.py`), solo con datos reales; una vez por
+día (`alertas_salida`, `que = 'resumen'`).
+
 ## Órdenes
 
     make alertas                    lo mismo que el cron de las 09:15
+    make resumen-direccion FORZAR=1 SIN_TELEGRAM=1   el resumen de Dirección en pantalla, sin enviarlo
     SIN_TELEGRAM=1 make alertas     calcula y muestra los mensajes sin enviar nada
     DIA=2026-11-21 make alertas     otro día
 

@@ -32,6 +32,7 @@ TABLAS = (
     "panel_campana_otra_marca", "panel_precio_vo", "panel_salidas_stock",
     "panel_prevision_modelo", "panel_prevision_semana", "panel_ventas_crm", "panel_campana_general",
     "panel_gads_mes", "panel_gads_etiqueta", "panel_comparacion_anual", "panel_modelo", "panel_gads_campana",
+    "panel_direccion_mes", "panel_vendedor_mes",
 )
 
 # Tablas del motor de alertas (migración 0009) con el mismo formato (dia, origen, calculado_at). No
@@ -63,6 +64,13 @@ BLOQUES: dict[str, dict[str, tuple[str, ...]]] = {
         "trafico": ("panel_trafico_canal_dia",),    # GA4 por canal
         "prevision": ("panel_prevision_modelo", "panel_prevision_semana"),   # ventas de Meta, próximas 4 semanas
         "campana_general": ("panel_campana_general",),   # cuándo lanzar una campaña general (VN y VO)
+        # Las cuatro pestañas (panel/direccion_pestanas.py): meses por canal y tipo (ingesta/direccion.py) con los
+        # parámetros de negocio de direccion_parametro; stock por modelo; vendedores por mes
+        "decidir": ("panel_direccion_mes",),
+        "estadisticas": ("panel_direccion_mes",),
+        "stock_modelo": ("panel_modelo",),
+        "prediccion": ("panel_direccion_mes",),
+        "vendedores": ("panel_vendedor_mes",),
     },
     "ventas": {
         "resumen": ("panel_riesgo_vehiculo",),      # tarjetas del modelo de probabilidad de venta (aún de ejemplo)

@@ -302,7 +302,8 @@ def calcular_dia(h: Hechos, dia: date, tipo: str) -> tuple[list[dict], list[dict
         en_zona = lambda f: zona in h.zonas(f.provincia)  # noqa: E731
         hoy_z = {c: f for c, f in hoy.items() if en_zona(f)}
         por_modelo: dict[str, dict] = defaultdict(lambda: {"anuncios": 0, "propios": 0, "hace7": 0, "altas7": 0,
-                                                           "ausencias7": 0, "precios": [], "edades": []})
+                                                           "ausencias7": 0, "precios": [], "edades": [],
+                                                           "edades_propios": [], "dias_salida_otros": []})
         for clave, f in hoy_z.items():
             m = por_modelo[f.modelo]
             m["anuncios"] += 1
@@ -310,6 +311,8 @@ def calcular_dia(h: Hechos, dia: date, tipo: str) -> tuple[list[dict], list[dict
             if f.precio_cents is not None:
                 m["precios"].append(f.precio_cents)
             m["edades"].append(((dia - h.primero[clave]).days, h.alta_observada(clave)))
+            if f.es_propio:
+                m["edades_propios"].append(m["edades"][-1])
         for f in hace7.values():
             if en_zona(f):
                 por_modelo[f.modelo]["hace7"] += 1
@@ -324,6 +327,8 @@ def calcular_dia(h: Hechos, dia: date, tipo: str) -> tuple[list[dict], list[dict
                 if clave in hoy or not en_zona(f):
                     continue
                 por_modelo[f.modelo]["ausencias7"] += 1
+                if not f.es_propio:      # rotación de la competencia: días que estuvo publicado hasta dejar de verse
+                    por_modelo[f.modelo]["dias_salida_otros"].append((visto - h.primero[clave]).days)
                 if any(visto < r <= dia for r in h.retiradas.get(clave, ())):
                     bajas_7 += 1
             for clave, f in altas7.items():
@@ -339,6 +344,8 @@ def calcular_dia(h: Hechos, dia: date, tipo: str) -> tuple[list[dict], list[dict
         })
         for modelo, m in por_modelo.items():
             med, cota = dias_publicado(m["edades"])
+            med_p, cota_p = dias_publicado(m["edades_propios"])
+            salidas_otros = m["dias_salida_otros"]
             filas_modelo.append({
                 "dia": dia, "tipo": tipo, "zona": zona, "modelo": modelo, "anuncios": m["anuncios"],
                 "propios": m["propios"], "anuncios_hace7": m["hace7"] if hace7_ok else None,
@@ -346,6 +353,10 @@ def calcular_dia(h: Hechos, dia: date, tipo: str) -> tuple[list[dict], list[dict
                 "ausencias_7": m["ausencias7"] if ventana_ok else None,
                 "precio_mediano_cents": precio_mediano(m["precios"]), "n_precio": len(m["precios"]),
                 "dias_mediana": med, "dias_cota": cota,
+                "dias_mediana_propios": med_p, "dias_cota_propios": cota_p if m["edades_propios"] else None,
+                "salidas_7_otros": len(salidas_otros) if ventana_ok else None,
+                "dias_salida_otros": (round(sum(salidas_otros) / len(salidas_otros), 2)
+                                      if ventana_ok and salidas_otros else None),
             })
         if zona == "provincia":
             filas_conc = _por_concesionario(h, dia, tipo, hoy_z, [f for f in hace7.values() if en_zona(f)], hace7_ok)
@@ -377,7 +388,8 @@ def _por_concesionario(h: Hechos, dia: date, tipo: str, hoy_z: dict[Clave, Fila]
 COLS_DIA = ["dia", "tipo", "zona", "zona_nombre", "anuncios", "propios", "concesionarios", "altas_hoy",
             "ausencias_hoy", "bajas_7", "ayer_completo", "hace7_completo", "ventana_completa"]
 COLS_MODELO = ["dia", "tipo", "zona", "modelo", "anuncios", "propios", "anuncios_hace7", "altas_7", "ausencias_7",
-               "precio_mediano_cents", "n_precio", "dias_mediana", "dias_cota"]
+               "precio_mediano_cents", "n_precio", "dias_mediana", "dias_cota", "dias_mediana_propios",
+               "dias_cota_propios", "salidas_7_otros", "dias_salida_otros"]
 COLS_CONCESIONARIO = ["dia", "tipo", "dealer_id", "concesionario", "es_propio", "anuncios", "anuncios_hace7",
                       "precio_mediano_cents", "n_precio"]
 

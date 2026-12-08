@@ -25,7 +25,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ingesta.concesionario import Concesionario, cargar as cargar_concesionario
-from panel import alertas, contrato, direccion, formato, marketing, mercado, permisos, prevision, ventas
+from panel import alertas, contrato, direccion, direccion_pestanas, formato, marketing, mercado, permisos, prevision, ventas
 from panel import seguridad as seg
 from panel.estaticos import Estaticos, Huellas
 
@@ -340,11 +340,43 @@ def crear_app(*, dsn: str | None = None, concesionario: Concesionario | None = N
         return pintar(request, parcial if es_htmx(request) else plantilla, contexto, pg=pg, usuario=u)
 
     @app.get("/direccion")
-    def vista_direccion(request: Request, tipo: str = "todo", modelo_vo: str = "", pg=Depends(bd)):
+    def vista_direccion(request: Request, tipo: str = "todo", modelo_vo: str = "", pestana: str = "decidir",
+                        pg=Depends(bd)):
         tipo = tipo if tipo in ("todo", "VN", "VO") else "todo"
         return vista_contrato(request, pg, "direccion", "direccion.html", "_direccion.html", lambda: {
             "d": direccion.datos(pg, app.state.conc, modos_de(request, pg), tipo, app.state.hoy(),
-                                 modelo_vo[:80] or None, ejemplo=app.state.modo_ejemplo)})
+                                 modelo_vo[:80] or None, ejemplo=app.state.modo_ejemplo, pestana=pestana,
+                                 rol=request.state.usuario["rol"])})
+
+    @app.post("/direccion/parametros")
+    def guardar_parametros(request: Request, tipo: str = Form("todo"), csrf: str = Form(""),
+                           objetivo_ventas_VN: str = Form(""), objetivo_ventas_VO: str = Form(""),
+                           presupuesto_VN: str = Form(""), presupuesto_VO: str = Form(""),
+                           margen_VN: str = Form(""), margen_VO: str = Form(""),
+                           coste_cita_VN: str = Form(""), coste_cita_VO: str = Form(""),
+                           coste_fijo_VN: str = Form(""), coste_fijo_VO: str = Form(""), pg=Depends(bd)):
+        """Parámetros de negocio (objetivo, presupuesto, margen y costes): solo los roles de dirección y técnico. Cada
+        cambio se anota con quién y cuándo, y vale desde este mes (direccion_parametro)."""
+        u = exigir(request, pg, "direccion")
+        if u["rol"] not in direccion_pestanas.ROLES_DIRECCION or not permisos.visible(
+                u["rol"], "direccion", estados_de(request, pg), app.state.ejemplo_para):
+            raise Prohibido()
+        if not csrf_ok(request, csrf):
+            return pintar(request, "error.html", {"titulo": "Formulario caducado", "texto": MENSAJE_CSRF},
+                          pg=pg, status=403, usuario=u)
+        tipo = tipo if tipo in ("todo", "VN", "VO") else "todo"
+        campos = {"objetivo_ventas_VN": objetivo_ventas_VN, "objetivo_ventas_VO": objetivo_ventas_VO,
+                  "presupuesto_VN": presupuesto_VN, "presupuesto_VO": presupuesto_VO, "margen_VN": margen_VN,
+                  "margen_VO": margen_VO, "coste_cita_VN": coste_cita_VN, "coste_cita_VO": coste_cita_VO,
+                  "coste_fijo_VN": coste_fijo_VN, "coste_fijo_VO": coste_fijo_VO}
+        hecho, mensaje = direccion_pestanas.guardar(pg, campos, u["usuario"], app.state.hoy())
+        LOG.info("Parámetros de Dirección por %s: %s", u["usuario"], "guardados" if hecho else "no válidos")
+        d = direccion.datos(pg, app.state.conc, modos_de(request, pg), tipo, app.state.hoy(), None,
+                            ejemplo=app.state.modo_ejemplo, pestana="estadisticas", rol=u["rol"],
+                            parametros={"mensaje": mensaje, "ok": hecho})
+        return pintar(request, "_direccion.html" if es_htmx(request) else "direccion.html",
+                      {"vista": "direccion", "d": d, "banda_ejemplo": estados_de(request, pg).get("direccion") == "ejemplo"},
+                      pg=pg, status=200 if hecho or es_htmx(request) else 400, usuario=u)   # htmx no pinta un 4xx
 
     @app.get("/ventas")
     def vista_ventas(request: Request, tipo: str = "todo", riesgo: str = "", v: str = "", n: str = "",

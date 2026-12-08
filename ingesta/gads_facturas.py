@@ -55,7 +55,8 @@ def cargar_con(pg, contenido: bytes, nombre: str, hoy: date, subir=None) -> dict
         totales = {t: sum((f["importe"] for f in filas if f["tipo"] == t), Decimal(0)) for t in gads.TIPOS}
         r["resumen"] = (", ".join(f"{t} {x} €" for t, x in totales.items())
                         + f". Sustituye los {len(meses)} meses que trae.")
-        gads.actualizar(pg)
+        from ingesta import referencias_meta as ref
+        ref.actualizar(pg)          # Google Ads, la comparación anual y Dirección (las facturas son su gasto)
     return r
 
 

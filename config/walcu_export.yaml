@@ -100,8 +100,8 @@ etiquetas_web:
 # ---------------------------------------------------------------------------- negociaciones (ventas por fecha)
 # scripts/walcu_agregar.py --negociaciones: exportación de NEGOCIACIONES de Walcu → CSV de ventas por semana de la
 # venta (semana, tipo, modelo, ventas) para  make walcu-ventas-cargar  (regla de caída de ventas de la campaña
-# general). Solo se leen estas columnas; sede, equipo y vendedor solo sirven para excluir y nunca se escriben
-# (si la exportación no las trae, no se excluye por ellas y se avisa).
+# general). Solo se leen estas columnas; sede y equipo solo sirven para excluir y nunca se escriben (si la exportación no
+# las trae, no se excluye por ellas y se avisa). El vendedor solo se escribe en el CSV de VENDEDORES (--vendedores).
 negociaciones:
   columnas:
     estado: Estado
@@ -113,7 +113,7 @@ negociaciones:
     marca: Marca                  # puede faltar: entonces la marca se mira en el modelo, la sede y el equipo
     sede: Sede
     equipo: Equipo
-    comercial: Vendedor           # solo si hay comerciales excluidos (fichero local)
+    comercial: Vendedor           # si hay comerciales excluidos (fichero local) o con --vendedores
   opcionales: [marca, sede, equipo, comercial, fecha_apertura, origen]
   # Lead del que sale la negociación (solo para saber si el lead tiene negociación y si está vendida; en memoria)
   columna_lead: ID Origen Lead

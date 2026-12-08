@@ -626,3 +626,31 @@ a.nav-item:hover { color: var(--blanco); background: rgba(255, 255, 255, 0.08); 
   .senal { flex-wrap: wrap; }
   .senal-nombre { min-width: 0; }
 }
+
+/* Dirección: «Hoy hay que decidir», estadísticas, stock por modelo, predicción, vendedores y parámetros */
+.decisiones { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; counter-reset: decision; }
+.decision { border: 1px solid var(--borde); border-left: 4px solid var(--ambar); border-radius: var(--radio); padding: 12px 14px; }
+.decision-texto { margin: 0; font-weight: 600; }
+.decision-que { margin: 6px 0 0; }
+.decision-pie { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 14px; color: var(--gris-oscuro); }
+.subtitulo-tabla { margin: 8px 0 4px; font-size: 16px; }
+.tabla-estadisticas td, .tabla-vendedores td { vertical-align: top; }
+.anterior, .motivo-celda { display: block; font-size: 12px; color: var(--gris-oscuro); font-weight: 400; }
+.cifra-ambar { box-shadow: inset 4px 0 0 var(--ambar); }
+.cifra-rojo { box-shadow: inset 4px 0 0 #C2412D; color: #A3321F; font-weight: 600; }
+.cifra-verde { box-shadow: inset 4px 0 0 var(--verde); }
+.prediccion-meses { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.prediccion-mes { border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.probabilidad { margin: 4px 0 0; font-weight: 700; }
+.tabla-vendedores tr.mejor th { color: var(--verde); }
+.tabla-vendedores .fila-total th, .tabla-vendedores .fila-total td { font-weight: 700; }
+.tabla-parametros input { width: 100%; max-width: 9em; min-height: var(--toque); font: inherit; text-align: right; }
+.formulario-parametros { display: grid; gap: 12px; justify-items: start; }
+.mensaje-formulario { margin: 0; padding: 8px 12px; border-radius: var(--radio); }
+.mensaje-formulario.ok { background: #E8F6EF; }
+.mensaje-formulario.error { background: #FDECEA; }
+.detalle-tecnico { font-family: var(--mono, monospace); font-size: 12px; }
+@media (max-width: 760px) {
+  .tabla-parametros input { max-width: none; }
+  .decision-pie { font-size: 13px; }
+}

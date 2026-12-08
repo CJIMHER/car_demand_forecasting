@@ -1,0 +1,122 @@
+# Textos de la vista de Dirección y de su resumen de los lunes por Telegram (panel/direccion.py,
+# analitica/direccion.py, alertas/resumen_direccion.py). Lenguaje de negocio: qué pasa y qué hacer, sin fórmulas ni
+# umbrales (el detalle, solo para el rol técnico). Los umbrales están en config/direccion.yaml.
+# Los huecos entre llaves los rellena el código con cifras ya escritas («23 %», «4.500 €»).
+
+pestanas:
+  decidir: Hoy hay que decidir
+  estadisticas: Estadísticas
+  stock: Stock
+  prediccion: Predicción
+
+responsables:
+  marketing: Marketing
+  ventas: Ventas
+  direccion: Dirección
+
+canales:
+  meta: Meta
+  google_ads: Google Ads
+
+avisos:
+  titulo: Hoy hay que decidir
+  ninguno: Nada que decidir hoy. Las cifras del mes, en Estadísticas.
+  sin_datos: Sin datos para decidir todavía.
+  gasto: "{tipo}: el gasto de marketing del año ({meses}) va un {pct} por encima del presupuesto: {gasto} frente a {presupuesto}."
+  gasto_que_hacer: Revisar con marketing qué campañas se llevan el gasto de más, o ajustar el presupuesto.
+  ventas_mes: "este mes es poco probable llegar al objetivo: {prob} de llegar a {objetivo} (se esperan {previstas})."
+  ventas_tres_meses: "los 3 últimos meses, {ventas} ventas de {objetivo} (en el año, {ventas_anio} de {objetivo_anio})."
+  ventas_que_hacer: Repasar con ventas las negociaciones abiertas y decidir si se refuerza la inversión del canal que mejor rinde (ver Predicción).
+  canal_revisar: "{canal} {tipo}: en los 3 últimos meses rinde poco para lo que cuesta ({roi} de retorno; {ventas} ventas con {gasto})."
+  canal_revisar_que_hacer: Revisar sus campañas con marketing antes de seguir invirtiendo lo mismo.
+  canal_parar: "{canal} {tipo}: en los 3 últimos meses ha costado más de lo que ha dejado ({roi} de retorno; {ventas} ventas con {gasto})."
+  canal_parar_que_hacer: Pararlo o rehacerlo.
+  gads_sin_citas: "Google Ads {tipo}: en {mes}, {gasto} invertidos y ninguna cita."
+  gads_sin_citas_que_hacer: Revisar con marketing las campañas y la web a la que llevan.
+  stock_vo: "{n} coches de ocasión llevan demasiado tiempo en stock; el que más, {maximo} días (datos del {fecha})."
+  stock_vo_que_hacer: Revisar su precio con ventas o pedir una campaña.
+  motor_mas: " (y {n} más)"
+  motor_que_hacer:
+    marketing: Lo lleva marketing; el detalle, en Marketing.
+    ventas: Lo lleva ventas; el detalle, en Ventas.
+    direccion: Revisarlo en la vista correspondiente.
+
+estadisticas:
+  titulo: Estadísticas
+  periodos:
+    mes: "Este mes (hasta el {hasta})"
+    tres_meses: "3 últimos meses ({meses})"
+    anio: "Año ({meses})"
+  frente: "Año anterior: {valor}"
+  medidas:
+    roi_total: Retorno del marketing
+    roi_meta: Retorno de Meta
+    roi_google_ads: Retorno de Google Ads
+    coste_venta_medios: Coste por venta (solo anuncios)
+    coste_venta_completo: Coste por venta (todo)
+    margen: Margen por venta
+    coste_cita: Coste por cita
+    ventas: Ventas frente al objetivo
+    gasto: Gasto frente al presupuesto
+    rotacion: Días hasta vender o retirar (nuestro stock)
+  rotacion_competencia: "Competencia: {dias} días de media hasta dejar de anunciarse (datos del {fecha})."
+  rotacion_competencia_sin: "Competencia: sin datos del mercado todavía."
+  nota: Retorno = lo que dejan las ventas de Meta y Google Ads frente a lo que cuestan. Ventas cerradas y citas abiertas en cada periodo, como en Walcu.
+  nota_tecnica: "ROI canal = (ventas × margen − (medios + citas × coste por cita)) ÷ (medios + citas × coste por cita). ROI total = lo mismo con Meta + Google Ads y el coste fijo. Coste por venta completo = (medios + citas × coste por cita + fijo) ÷ ventas de Meta y Google Ads; ámbar desde el {ambar} % del margen, rojo por encima. Mes en curso: fijo y presupuesto en proporción a sus días. Gasto frente al presupuesto: {base}."
+  sin_dato:
+    sin_mes: sin meses cerrados todavía
+    sin_datos: sin datos de ese periodo
+    sin_ventas: sin ventas en el periodo
+    sin_salidas: sin coches vendidos o retirados en el periodo
+
+stock:
+  titulo: Stock por modelo
+  nota: "Nuestro stock: anuncios publicados el {propio}. Ordenado por días en stock. Cobertura: meses que dura el stock al ritmo de ventas de los 6 últimos meses."
+  competencia: "Competencia: datos del {fecha}."
+  sin_competencia: "Competencia: sin datos del mercado todavía."
+  pulsar: En ocasión, pulsa un modelo para ver sus coches uno a uno.
+
+prediccion:
+  titulo: Predicción
+  meses:
+    actual: Este mes
+    siguiente: El mes que viene
+  probabilidad: "{prob} de llegar al objetivo de {objetivo}"
+  ya: "Ya cerradas: {ventas} ventas."
+  faltan: "Para llegar {faltan}: harían falta unos {extra} más en {canal}, que es lo que mejor rinde."
+  tope: "Para llegar {faltan}; ni con el doble del presupuesto ({extra} más en {canal}) es seguro."
+  llega: Con lo previsto se llega al objetivo.
+  sin_extra: "Para llegar {faltan}, y sin un canal que rinda en los 3 últimos meses no se puede decir cuánto invertir."
+  falta_una: falta 1 venta
+  faltan_varias: "faltan unas {n} ventas"
+  aviso_extra: Más inversión no siempre rinde lo mismo que la de ahora.
+  metodo:
+    modelo: Meta, con la previsión de sus campañas; Google Ads y el resto, con su media de los 3 últimos meses.
+    media: Meta, Google Ads y el resto, con su media de los 3 últimos meses (la previsión de Meta aún no es fiable).
+    sin_datos: Sin datos suficientes para prever.
+
+vendedores:
+  titulo: Vendedores
+  nota: Citas que necesita cada vendedor para cerrar una venta, frente a la media del equipo. Menos es mejor.
+  equipo: Media del equipo
+  sin_ventas: sin ventas
+
+parametros:
+  titulo: Objetivos, presupuesto y márgenes
+  nota: Cada cambio vale desde este mes; los meses pasados conservan su valor.
+  nombres:
+    objetivo_ventas: Objetivo de ventas al mes (coches)
+    presupuesto: Presupuesto de marketing al mes (€)
+    margen: Margen bruto por venta (€)
+    coste_cita: Coste por cita (€)
+    coste_fijo: Coste fijo de marketing al mes (€)
+  guardado: Guardado. Vale desde este mes.
+  sin_cambios: No había nada que cambiar.
+  error: "Revisa los valores: tienen que ser números iguales o mayores que cero ({campos})."
+  historial: Últimos cambios
+
+resumen:
+  cabecera: "Dirección · semana del {lunes}"
+  sin_avisos: "Nada que decidir esta semana."
+  aviso: "• {texto} → {responsable}"
+  tipo: "{tipo}: ventas del mes {ventas} de {objetivo}; previsión a fin de mes {prevision}; gasto del año {gasto} de {presupuesto}; retorno de los 3 últimos meses {roi}"

@@ -35,7 +35,7 @@ SIN_MODELO = "(sin modelo)"
 COLUMNAS = ("tipo", "modelo", "stock_propio", "stock_mercado", "precio_propio_cents", "precio_mercado_cents",
             "mercado_dia", "ventas_6m", "leads_4s", "leads_4s_ant", "leads_anio", "negociaciones_4s",
             "negociaciones_4s_ant", "negociaciones_anio", "ventas_4s", "ventas_4s_ant", "ventas_anio", "walcu_hasta",
-            "negociaciones_hasta", "atencion_4s", "atencion_12s", "trends_dia")
+            "negociaciones_hasta", "atencion_4s", "atencion_12s", "trends_dia", "dias_propio", "dias_propio_cota")
 UNA_SEMANA = timedelta(days=7)
 
 
@@ -73,12 +73,12 @@ def calcular(pg: psycopg.Connection, conc: cc.Concesionario, campanas: cmp.Campa
     # ---- oferta: Mercado (provincia del concesionario), último día calculado
     dia_m = pg.execute("SELECT max(dia) FROM panel_mercado_modelo WHERE zona = 'provincia'").fetchone()[0]
     if dia_m is not None:
-        for tipo, modelo, anuncios, propios, mediana in pg.execute(
-                """SELECT tipo, modelo, anuncios, coalesce(propios, 0), precio_mediano_cents FROM panel_mercado_modelo
-                   WHERE zona = 'provincia' AND dia = %s""", (dia_m,)):
+        for tipo, modelo, anuncios, propios, mediana, dias, cota in pg.execute(
+                """SELECT tipo, modelo, anuncios, coalesce(propios, 0), precio_mediano_cents, dias_mediana_propios,
+                          dias_cota_propios FROM panel_mercado_modelo WHERE zona = 'provincia' AND dia = %s""", (dia_m,)):
             f = fila(tipo, _nombre(catalogo, modelo))
             f.update(stock_mercado=int(anuncios), stock_propio=int(propios), precio_mercado_cents=mediana,
-                     mercado_dia=dia_m)
+                     mercado_dia=dia_m, dias_propio=dias, dias_propio_cota=cota)
         nuestros: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
         for tipo, modelo, n, mediana in pg.execute(
                 """SELECT tipo, modelo, n_precio, precio_mediano_cents FROM panel_mercado_competidor

@@ -375,3 +375,13 @@ Pruebas: `tests/test_comparacion_anual.py` (las de los ficheros de Meta se salta
 `panel_modelo`: oferta (Mercado), demanda (Walcu: leads, negociaciones abiertas y ventas cerradas) y tendencia (Google
 Trends) de cada modelo por tipo. Lo llaman el precálculo de Mercado, `referencias_meta.actualizar` y la carga de Google
 Trends; el panel también lo importa (va en su Dockerfile). Pruebas: `tests/test_pestanas_modelos.py`.
+
+## Dirección (direccion.py) y vendedores (walcu_vendedores.py)
+
+`panel_direccion_mes`: gasto, leads, negociaciones abiertas y ventas cerradas por mes, canal (Meta, Google Ads y otros)
+y tipo, con los mismos hechos que la comparación anual (`comparacion_anual.hechos` y `sumar`); al final de cada
+`referencias_meta.actualizar` (también tras cargar facturas de Google Ads). `panel_vendedor_mes`: negociaciones y
+vendidas por mes y vendedor, desde `walcu_vendedor_semana` (`make walcu-vendedores-cargar FICHERO=…`, CSV
+`semana, vendedor, tipo, negociaciones, vendidas` de `make walcu-agregar … VENDEDORES=…`; cada carga sustituye sus
+semanas, solo añadir). Los parámetros de negocio los aplica el panel (`analitica/direccion.py`). El panel importa
+`direccion.py` (va en su Dockerfile). Pruebas: `tests/test_direccion.py`.

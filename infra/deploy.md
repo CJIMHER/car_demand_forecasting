@@ -746,6 +746,21 @@ Cada semana, `make walcu-agregar` con `NEGOCIACIONES=`, `VENTAS=` y `NEGOCIACION
    la comparación anual, la calidad del clic y el modelo a modelo).
 4. Si falta algún día de Meta: `make meta-descargar DESDE=AAAA-MM-DD`.
 
+### 7.25 Nueva vista de Dirección (decidir, estadísticas, stock, predicción y vendedores)
+
+1. En el Mac, el `make walcu-agregar` de 7.24 con `VENDEDORES="$HOME/cdf_walcu/walcu_vendedor_semana.csv"` además (la
+   exportación de negociaciones tiene que traer «Vendedor»). Escribe un quinto CSV: negociaciones abiertas y vendidas por
+   semana, vendedor y tipo.
+2. Copiar los CSV a `/opt/cdf/entrada/`. En el servidor, `make deploy` (migración 0030: parámetros de negocio,
+   vendedores, meses de Dirección y días de stock) y las cargas de 7.24 más `make walcu-vendedores-cargar
+   FICHERO=/opt/cdf/entrada/walcu_vendedor_semana.csv`.
+3. `make referencias-gads` (rehace también los meses de Dirección) y `make precalcular DIA=2026-11-25` (el último día
+   con la web de la marca: días de nuestro stock y rotación de la competencia).
+4. Comprobar: `make resumen-direccion FORZAR=1 SIN_TELEGRAM=1` escribe en pantalla el resumen del lunes sin enviarlo.
+   Desde entonces sale solo cada lunes a las 09:15 al grupo de `TELEGRAM_CHAT_DIRECCION` (sin él, al técnico).
+5. Los parámetros de partida (objetivo, presupuesto, margen, costes) están en `config/direccion.yaml`; Dirección los
+   cambia en el panel (Dirección → Estadísticas → «Objetivos, presupuesto y márgenes»), con historial.
+
 ## 8. Día a día
 
 ```bash

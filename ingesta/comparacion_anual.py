@@ -24,6 +24,7 @@ Sin datos de una fuente en un periodo, NULL (no 0). Lo llama referencias_meta.ac
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 import psycopg
@@ -58,14 +59,20 @@ def periodos(corte: date) -> list[tuple[int, str, date, date]]:
             (a, "hasta_dia", date(a, 1, 1), corte)]
 
 
-def _canal(origen: str, cruce, conc: cc.Concesionario) -> str | None:
-    c = cruce.canal(origen, conc)
-    return None if c == "otros" else c
+@dataclass
+class Hechos:
+    """Lo que leen la comparación anual y Dirección (ingesta/direccion.py), ya por canal y tipo."""
+    gasto_dia: dict[tuple[date, str], int]                 # (día, campaña de Meta) → céntimos
+    partes: dict[str, dict[str, float]]                    # campaña → parte de su gasto de cada tipo
+    leads: dict[tuple[date, str, str], int]                # (semana, canal, tipo); canal meta, google_ads u otros
+    negs: dict[tuple[date, str, str, str], int]            # (semana, apertura | cierre_vendida, canal, tipo)
+    semanas_neg: set[date]
+    carga: dict[date, date]                                # semana de Walcu → día de carga
+    inversion: dict[tuple[date, str], tuple[int, str]]     # (mes, tipo) de Google Ads → (céntimos, fuente)
+    corte: date | None                                     # lo que cubren Meta y Walcu a la vez
 
 
-def calcular(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Concesionario,
-             hoy: date | None = None) -> tuple[date | None, list[dict]]:
-    """(corte, filas de panel_comparacion_anual)."""
+def hechos(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Concesionario) -> Hechos:
     # ---- Meta: gasto diario por campaña con su nombre vigente
     gasto_dia: dict[tuple[date, str], int] = defaultdict(int)
     titulo: dict[str, tuple[date, str]] = {}
@@ -96,61 +103,80 @@ def calcular(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Con
     carga = gads.cargadas(pg)
     leads: dict[tuple[date, str, str], int] = defaultdict(int)
     for s, origen, camp, t, n in pg.execute("SELECT semana, origen, campana, tipo, leads FROM walcu_campana_semana_vigente"):
-        canal = _canal(origen, cruce, conc)
-        if canal and not (conc.otra_marca(camp) or conc.otra_empresa(camp)):
-            leads[(s, canal, t)] += int(n)
+        if not (conc.otra_marca(camp) or conc.otra_empresa(camp)):
+            leads[(s, cruce.canal(origen, conc), t)] += int(n)
     negs: dict[tuple[date, str, str, str], int] = defaultdict(int)
     semanas_neg: set[date] = set()
     for s, f, origen, t, n in pg.execute("SELECT semana, fecha, origen, tipo, n FROM walcu_negociaciones_semana_vigente"):
         semanas_neg.add(s)
-        canal = _canal(origen, cruce, conc)
-        if canal:
-            negs[(s, f, canal, t)] += int(n)
-    inversion = gads.inversion(pg)
+        negs[(s, f, cruce.canal(origen, conc), t)] += int(n)
     # ---- corte: lo que cubren Meta y Walcu a la vez
     fin_meta = max((d for d, _ in gasto_dia), default=None)
     fin_walcu = max((min(s + timedelta(days=6), c - timedelta(days=1)) for s, c in carga.items()), default=None)
     cortes = [d for d in (fin_meta, fin_walcu) if d is not None]
-    if not cortes:
-        return None, []
-    corte = min(cortes)
+    return Hechos(gasto_dia, partes, leads, negs, semanas_neg, carga, gads.inversion(pg), min(cortes) if cortes else None)
+
+
+def semanas_de(desde: date, hasta: date) -> set[date]:
+    """Las semanas cuyo jueves cae en [desde, hasta]."""
+    semanas = set()
+    s = desde - timedelta(days=desde.weekday()) - timedelta(days=7)
+    while s <= hasta:
+        if desde <= jueves(s) <= hasta:
+            semanas.add(s)
+        s += timedelta(days=7)
+    return semanas
+
+
+def sumar(h: Hechos, desde: date, hasta: date, meses_gads: list[date], canales: tuple[str, ...]) -> list[dict]:
+    """Gasto, leads, negociaciones abiertas y ventas cerradas de [desde, hasta] por canal y tipo. `meses_gads`: los
+    meses de factura de Google Ads que cuentan. Sin datos de una fuente, None (no 0)."""
+    semanas = semanas_de(desde, hasta)
+    con_walcu, con_neg = semanas & set(h.carga), semanas & h.semanas_neg
+    meta_g: dict[str, float] = defaultdict(float)
+    hay_meta = False
+    for (d, cid), g in h.gasto_dia.items():
+        if desde <= d <= hasta:
+            hay_meta = True
+            for t, p in h.partes[cid].items():
+                meta_g[t] += g * p
+    meses = [(m, t) for m, t in h.inversion if m in meses_gads]
     filas = []
-    for anio, periodo, desde, hasta in periodos(corte):
-        semanas = set()
-        s = desde - timedelta(days=desde.weekday()) - timedelta(days=7)
-        while s <= hasta:
-            if desde <= jueves(s) <= hasta:
-                semanas.add(s)
-            s += timedelta(days=7)
-        con_walcu, con_neg = semanas & set(carga), semanas & semanas_neg
-        meta_g: dict[str, float] = defaultdict(float)
-        hay_meta = False
-        for (d, cid), g in gasto_dia.items():
-            if desde <= d <= hasta:
-                hay_meta = True
-                for t, p in partes[cid].items():
-                    meta_g[t] += g * p
-        meses = [(m, t) for m, t in inversion if m.year == anio and m <= hasta]
-        for canal in CANALES:
-            for t in TIPOS + ((SIN_ASIGNAR,) if canal == "meta" else ()):
-                if canal == "meta":
-                    gasto, fuente = (round(meta_g.get(t, 0)) if hay_meta else None), ("api" if hay_meta else None)
-                else:
-                    de_t = [inversion[k] for k in meses if k[1] == t]
-                    gasto = sum(c for c, _ in de_t) if meses else None
-                    fuente = ("gasto_real" if de_t and all(f == "gasto_real" for _, f in de_t)
-                              else "facturas" if meses else None)
-                real = t != SIN_ASIGNAR
-                filas.append({
-                    "anio": anio, "periodo": periodo, "desde": desde, "hasta": hasta, "canal": canal, "tipo": t,
-                    "gasto_cents": gasto, "fuente_gasto": fuente,
-                    "leads": sum(leads.get((s, canal, t), 0) for s in con_walcu) if real and con_walcu else None,
-                    "negociaciones": (sum(negs.get((s, "apertura", canal, t), 0) for s in con_neg)
-                                      if real and con_neg else None),
-                    "ventas": (sum(negs.get((s, "cierre_vendida", canal, t), 0) for s in con_neg)
-                               if real and con_neg else None),
-                    "semanas": len(semanas), "semanas_walcu": len(con_walcu), "semanas_negociaciones": len(con_neg)})
-    return corte, filas
+    for canal in canales:
+        for t in TIPOS + ((SIN_ASIGNAR,) if canal == "meta" else ()):
+            if canal == "meta":
+                gasto, fuente = (round(meta_g.get(t, 0)) if hay_meta else None), ("api" if hay_meta else None)
+            elif canal == "google_ads":
+                de_t = [h.inversion[k] for k in meses if k[1] == t]
+                gasto = sum(c for c, _ in de_t) if meses else None
+                fuente = ("gasto_real" if de_t and all(f == "gasto_real" for _, f in de_t)
+                          else "facturas" if meses else None)
+            else:
+                gasto, fuente = None, None
+            real = t != SIN_ASIGNAR
+            filas.append({
+                "canal": canal, "tipo": t, "gasto_cents": gasto, "fuente_gasto": fuente,
+                "leads": sum(h.leads.get((s, canal, t), 0) for s in con_walcu) if real and con_walcu else None,
+                "negociaciones": (sum(h.negs.get((s, "apertura", canal, t), 0) for s in con_neg)
+                                  if real and con_neg else None),
+                "ventas": (sum(h.negs.get((s, "cierre_vendida", canal, t), 0) for s in con_neg)
+                           if real and con_neg else None),
+                "semanas": len(semanas), "semanas_walcu": len(con_walcu), "semanas_negociaciones": len(con_neg)})
+    return filas
+
+
+def calcular(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Concesionario,
+             hoy: date | None = None) -> tuple[date | None, list[dict]]:
+    """(corte, filas de panel_comparacion_anual)."""
+    h = hechos(pg, campanas, cruce, conc)
+    if h.corte is None:
+        return None, []
+    filas = []
+    for anio, periodo, desde, hasta in periodos(h.corte):
+        meses = sorted({m for m, _ in h.inversion if m.year == anio and m <= hasta})
+        for f in sumar(h, desde, hasta, meses, CANALES):
+            filas.append({"anio": anio, "periodo": periodo, "desde": desde, "hasta": hasta, **f})
+    return h.corte, filas
 
 
 def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Concesionario) -> dict:
