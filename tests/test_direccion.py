@@ -226,10 +226,15 @@ def _ms_prevision(ventas_dic=2):
 
 
 def test_semanas_que_faltan_del_mes():
-    # Diciembre de 2026, con datos hasta el domingo 6: faltan las semanas del 7, 14, 21 y 28 (su jueves es el 31)
-    assert ad.semanas_que_faltan(date(2026, 12, 1), CORTE) == [(date(2026, 12, d), 1.0) for d in (7, 14, 21, 28)]
+    # Diciembre de 2026, con datos hasta el domingo 6: faltan las semanas del 7, 14 y 21 enteras y, de la del 28, los
+    # días del 28 al 31 (lo de enero cuenta en enero: las ventas van por su fecha real)
+    assert ad.semanas_que_faltan(date(2026, 12, 1), CORTE) == [
+        *((date(2026, 12, d), 1.0) for d in (7, 14, 21)), (date(2026, 12, 28), 4 / 7)]
     assert ad.semanas_que_faltan(date(2026, 12, 1), date(2026, 12, 9))[0] == (date(2026, 12, 7), 4 / 7)
-    assert len(ad.semanas_que_faltan(date(2027, 1, 1), CORTE)) == 4
+    # Enero de 2027: del 1 al 3 (semana del 28 de diciembre) y las semanas del 4, 11, 18 y 25
+    enero = ad.semanas_que_faltan(date(2027, 1, 1), CORTE)
+    assert enero[0] == (date(2026, 12, 28), 3 / 7) and [s for s, _ in enero[1:]] == [date(2027, 1, d) for d in (4, 11, 18, 25)]
+    assert sum(w for _, w in enero) * 7 == 31
 
 
 def test_probabilidad_de_llegar_e_inversion_extra_con_tope():
@@ -240,23 +245,27 @@ def test_probabilidad_de_llegar_e_inversion_extra_con_tope():
     assert mejor[1] == pytest.approx((6000 + 36 * 15) / 9)    # coste por venta con las citas
     p = ad.prever(ms, par, "VN", date(2026, 12, 1), None, CFG, mejor)
     assert p.ya["ventas"] == 2 and p.metodo_meta == "media"
-    # 18 ventas en 12 semanas = 1,5 por semana; faltan 4 semanas: unas 6 más; con 2 ya, mediana 8 (el objetivo)
-    assert p.ventas[0] < p.ventas[1] == 8 < p.ventas[2]
-    assert 0.4 < p.probabilidad < 0.7 and p.faltan == 0 and p.extra is None
-    # Con un objetivo de 10: faltan 2 ventas, al coste por venta del canal que mejor rinde
+    # 18 ventas en 12 semanas = 1,5 por semana; faltan del 7 al 31 (25 días, 3 semanas y 4 días): unas 5,4 más; con
+    # 2 ya, mediana 7, una menos que el objetivo (8): una venta más al coste por venta del canal que mejor rinde
+    assert p.ventas[0] < p.ventas[1] == 7 < p.ventas[2]
+    assert 0.4 < p.probabilidad < 0.7 and p.faltan == 1 and p.extra == pytest.approx(mejor[1])
+    # Con un objetivo de 7 se llega con la mediana
+    o = ad.prever(ms, _par(("VN", "objetivo_ventas", 7, date(2026, 12, 1))), "VN", date(2026, 12, 1), None, CFG, mejor)
+    assert o.probabilidad > p.probabilidad and o.faltan == 0 and o.extra is None
+    # Con un objetivo de 10: faltan 3 ventas, al coste por venta del canal que mejor rinde
     q = ad.prever(ms, _par(("VN", "objetivo_ventas", 10, date(2026, 12, 1))), "VN", date(2026, 12, 1), None, CFG, mejor)
-    assert q.probabilidad < p.probabilidad and q.faltan == 2
-    assert q.extra == pytest.approx(2 * mejor[1]) and not q.extra_tope
+    assert q.probabilidad < p.probabilidad and q.faltan == 3
+    assert q.extra == pytest.approx(3 * mejor[1]) and not q.extra_tope
     # Con 20, la inversión que haría falta pasa del doble del presupuesto: se queda en 5.000 € más
     r = ad.prever(ms, _par(("VN", "objetivo_ventas", 20, date(2026, 12, 1))), "VN", date(2026, 12, 1), None, CFG, mejor)
-    assert r.probabilidad < 0.01 and r.faltan == 12 and r.extra == 5000 and r.extra_tope
+    assert r.probabilidad < 0.01 and r.faltan == 13 and r.extra == 5000 and r.extra_tope
     v = ad.prever(ms, _par(("VN", "objetivo_ventas", 2, date(2026, 12, 1))), "VN", date(2026, 12, 1), None, CFG, mejor)
     assert v.probabilidad == 1.0 and v.faltan == 0 and v.extra is None
     # Mismos datos, misma previsión (semilla fija)
     assert ad.prever(ms, par, "VN", date(2026, 12, 1), None, CFG, mejor) == p
-    # El mes siguiente: todas sus semanas por prever
+    # El mes siguiente: todos sus días por prever (5 semanas que lo tocan; la primera, del 1 al 3)
     s = ad.prever(ms, par, "VN", date(2027, 1, 1), None, CFG, mejor)
-    assert s.semanas == 4 and s.ya["ventas"] == 0
+    assert s.semanas == 5 and s.ya["ventas"] == 0
 
 
 def test_prevision_con_la_posterior_de_meta(pg):
@@ -320,13 +329,13 @@ def test_csv_de_vendedores_con_las_mismas_exclusiones(tmp_path, capsys, wa):  # 
     filas = [f + [v] for f, v in zip(NEGS, ("Carmen", "Carmen", "Jorge", "Jorge", "", "Carmen", "Jorge", "Jorge", "Jorge"))]
     assert wa.main(["--negociaciones", _exportacion_negs(tmp_path, cab, filas), "--vendedores", str(salida)]) == 0
     lineas = salida.read_text(encoding="utf-8").splitlines()
-    assert lineas[0] == "semana,vendedor,tipo,negociaciones,vendidas"
-    assert "2026-10-12,Carmen,VN,3,0" in lineas            # T-Roc, Golf y la web de Cartuja Motor
-    assert "2026-11-02,Carmen,VN,0,2" in lineas            # las dos vendidas de Carmen, por su semana de cierre
-    assert "2026-10-12,(sin vendedor),VN,1,0" in lineas
+    assert lineas[0] == "semana,mes,vendedor,tipo,negociaciones,vendidas"
+    assert "2026-10-12,2026-10,Carmen,VN,3,0" in lineas            # T-Roc, Golf y la web de Cartuja Motor
+    assert "2026-11-02,2026-11,Carmen,VN,0,2" in lineas            # las dos vendidas de Carmen, por su semana de cierre
+    assert "2026-10-12,2026-10,(sin vendedor),VN,1,0" in lineas
     # Jorge: de sus tres de VN, Covey (X2) y el Cupra (X4) quedan fuera; el Ibiza vendido desde otra sede (X3), dentro
-    for linea in ("2026-10-12,Jorge,VN,1,0", "2026-11-02,Jorge,VN,0,1", "2026-08-31,Jorge,VO,1,0",
-                  "2026-10-12,Jorge,VO,1,0", "2026-11-02,Jorge,VO,0,1"):
+    for linea in ("2026-10-12,2026-10,Jorge,VN,1,0", "2026-11-02,2026-11,Jorge,VN,0,1", "2026-08-31,2026-09,Jorge,VO,1,0",
+                  "2026-10-12,2026-10,Jorge,VO,1,0", "2026-11-02,2026-11,Jorge,VO,0,1"):
         assert linea in lineas, linea
     assert len(lineas) == 9
     texto = "\n".join(lineas)

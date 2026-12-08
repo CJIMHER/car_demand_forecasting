@@ -7,7 +7,10 @@ panel_gads_mes: las dos formas valen, con nombres distintos en el panel.
 Periodos. El corte es el último día con datos de Meta y de Walcu a la vez (el menor de los dos; con solo uno, ese):
 - año en curso, del 1 de enero al corte (periodo «hasta_dia»);
 - año anterior, del 1 de enero al mismo día (hasta_dia) y entero (completo).
-Walcu llega por semanas: una semana cuenta en el periodo si su jueves cae dentro (como el mes de Google Ads).
+Walcu llega por semanas: una semana de leads cuenta en el periodo si su jueves cae dentro (como el mes de Google Ads).
+Las negociaciones y las ventas llevan además el mes de su fecha real (una semana que cruza dos meses viene en dos
+filas): cuentan en el periodo si el día central de su tramo (la semana recortada a su mes) cae dentro, de modo que un
+mes entero tiene exactamente las de sus días. Las cargas antiguas sin mes cuentan, como antes, por el jueves.
 
 Canales y tipos:
 - Meta: gasto diario de la API (campanas_meta_dia_vigente) por fechas. Tipo por el nombre de la campaña
@@ -65,7 +68,7 @@ class Hechos:
     gasto_dia: dict[tuple[date, str], int]                 # (día, campaña de Meta) → céntimos
     partes: dict[str, dict[str, float]]                    # campaña → parte de su gasto de cada tipo
     leads: dict[tuple[date, str, str], int]                # (semana, canal, tipo); canal meta, google_ads u otros
-    negs: dict[tuple[date, str, str, str], int]            # (semana, apertura | cierre_vendida, canal, tipo)
+    negs: dict[tuple[date, date | None, str, str, str], int]   # (semana, mes, apertura | cierre_vendida, canal, tipo)
     semanas_neg: set[date]
     carga: dict[date, date]                                # semana de Walcu → día de carga
     inversion: dict[tuple[date, str], tuple[int, str]]     # (mes, tipo) de Google Ads → (céntimos, fuente)
@@ -107,14 +110,25 @@ def hechos(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.Conce
             leads[(s, cruce.canal(origen, conc), t)] += int(n)
     negs: dict[tuple[date, str, str, str], int] = defaultdict(int)
     semanas_neg: set[date] = set()
-    for s, f, origen, t, n in pg.execute("SELECT semana, fecha, origen, tipo, n FROM walcu_negociaciones_semana_vigente"):
+    for s, m, f, origen, t, n in pg.execute(
+            "SELECT semana, mes, fecha, origen, tipo, n FROM walcu_negociaciones_semana_vigente"):
         semanas_neg.add(s)
-        negs[(s, f, cruce.canal(origen, conc), t)] += int(n)
+        negs[(s, m, f, cruce.canal(origen, conc), t)] += int(n)
     # ---- corte: lo que cubren Meta y Walcu a la vez
     fin_meta = max((d for d, _ in gasto_dia), default=None)
     fin_walcu = max((min(s + timedelta(days=6), c - timedelta(days=1)) for s, c in carga.items()), default=None)
     cortes = [d for d in (fin_meta, fin_walcu) if d is not None]
     return Hechos(gasto_dia, partes, leads, negs, semanas_neg, carga, gads.inversion(pg), min(cortes) if cortes else None)
+
+
+def dia_central(semana: date, mes: date | None) -> date:
+    """El día que decide en qué periodo cuenta una fila de negociaciones: el central de la semana recortada a su mes
+    (sin mes, carga antigua: el jueves)."""
+    if mes is None:
+        return jueves(semana)
+    siguiente = (mes.replace(day=28) + timedelta(days=4)).replace(day=1)
+    desde, hasta = max(semana, mes), min(semana + timedelta(days=6), siguiente - timedelta(days=1))
+    return desde + (hasta - desde) // 2
 
 
 def semanas_de(desde: date, hasta: date) -> set[date]:
@@ -141,6 +155,10 @@ def sumar(h: Hechos, desde: date, hasta: date, meses_gads: list[date], canales: 
             for t, p in h.partes[cid].items():
                 meta_g[t] += g * p
     meses = [(m, t) for m, t in h.inversion if m in meses_gads]
+    en_periodo: dict[tuple[str, str, str], int] = defaultdict(int)       # (fecha, canal, tipo) → n, por su mes real
+    for (s, m, f, canal, t), n in h.negs.items():
+        if desde <= dia_central(s, m) <= hasta:
+            en_periodo[(f, canal, t)] += n
     filas = []
     for canal in canales:
         for t in TIPOS + ((SIN_ASIGNAR,) if canal == "meta" else ()):
@@ -157,10 +175,8 @@ def sumar(h: Hechos, desde: date, hasta: date, meses_gads: list[date], canales: 
             filas.append({
                 "canal": canal, "tipo": t, "gasto_cents": gasto, "fuente_gasto": fuente,
                 "leads": sum(h.leads.get((s, canal, t), 0) for s in con_walcu) if real and con_walcu else None,
-                "negociaciones": (sum(h.negs.get((s, "apertura", canal, t), 0) for s in con_neg)
-                                  if real and con_neg else None),
-                "ventas": (sum(h.negs.get((s, "cierre_vendida", canal, t), 0) for s in con_neg)
-                           if real and con_neg else None),
+                "negociaciones": en_periodo[("apertura", canal, t)] if real and con_neg else None,
+                "ventas": en_periodo[("cierre_vendida", canal, t)] if real and con_neg else None,
                 "semanas": len(semanas), "semanas_walcu": len(con_walcu), "semanas_negociaciones": len(con_neg)})
     return filas
 

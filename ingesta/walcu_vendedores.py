@@ -3,10 +3,12 @@
 Para el bloque «Vendedores» de Dirección: cuántas negociaciones necesita cada vendedor para cerrar una venta. Cuando
 llegue la API de Walcu, saldrá de ahí.
 
-CSV con exactamente las columnas  semana, vendedor, tipo, negociaciones, vendidas, que genera en el Mac
+CSV con exactamente las columnas  semana, mes, vendedor, tipo, negociaciones, vendidas, que genera en el Mac
 scripts/walcu_agregar.py --vendedores a partir de la exportación de negociaciones, con las mismas exclusiones que el
 resto (Covey, comerciales excluidos, coches de otras marcas):
 - semana: el lunes de la semana ISO;
+- mes: AAAA-MM, el de la fecha real (apertura para las negociaciones, cierre para las vendidas); una semana que cruza
+  dos meses va en dos filas. Un CSV antiguo sin mes se acepta, con un aviso (cada semana, en el mes de su jueves);
 - vendedor: tal como viene en Walcu (es personal del concesionario, no un cliente);
 - negociaciones: abiertas esa semana (Fecha Negociación); vendidas: cerradas como vendidas esa semana (Fecha de cierre).
 
@@ -24,7 +26,8 @@ from datetime import date
 from ingesta import cargas_csv
 from ingesta.walcu import lunes
 
-COLUMNAS = ("semana", "vendedor", "tipo", "negociaciones", "vendidas")
+COLUMNAS = ("semana", "mes", "vendedor", "tipo", "negociaciones", "vendidas")
+ANTIGUAS = tuple(c for c in COLUMNAS if c != "mes")
 
 
 def validar(contenido: bytes, hoy: date | None = None) -> list[dict]:
@@ -34,10 +37,11 @@ def validar(contenido: bytes, hoy: date | None = None) -> list[dict]:
             problema("semana", semana.replace("del lead", "de la negociación"))
         if not crudo["vendedor"] or len(crudo["vendedor"]) > 120:
             problema("vendedor", "vacío o de más de 120 caracteres")
-        return {"semana": semana, "vendedor": crudo["vendedor"], "tipo": cargas_csv.tipo(crudo, problema),
+        return {"semana": semana, "mes": cargas_csv.mes(crudo, semana, problema), "vendedor": crudo["vendedor"],
+                "tipo": cargas_csv.tipo(crudo, problema),
                 "negociaciones": cargas_csv.entero(crudo, "negociaciones", problema),
                 "vendidas": cargas_csv.entero(crudo, "vendidas", problema)}
-    return cargas_csv.leer(contenido, COLUMNAS, fila, COLUMNAS[:3])
+    return cargas_csv.leer(contenido, COLUMNAS, fila, COLUMNAS[:4], ANTIGUAS)
 
 
 def cargar_con(pg, contenido: bytes, nombre: str, hoy: date, subir=None) -> dict:
@@ -52,6 +56,8 @@ def cargar_con(pg, contenido: bytes, nombre: str, hoy: date, subir=None) -> dict
                         f"{sum(f['vendidas'] for f in filas)} vendidas: cada semana sustituye a la que hubiera.")
         from ingesta import direccion
         direccion.actualizar_vendedores(pg)
+    if any(f["mes"] is None for f in filas):
+        r["avisos"] = [cargas_csv.SIN_MES]
     return r
 
 

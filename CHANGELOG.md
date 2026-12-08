@@ -1,5 +1,22 @@
 # Cambios
 
+## 2026-12-08 · Lo mensual, por la fecha real; cierre de mes coherente (rama arreglo-lectura-walcu)
+
+- **`mes` en negociaciones y vendedores**: `make walcu-agregar` escribe en `walcu_negociaciones_semana` y
+  `walcu_vendedor_semana` el mes (AAAA-MM) de la fecha real de apertura o de cierre; una semana que cruza dos meses va
+  en dos filas. La clave de carga incluye el mes (migración 0031). Un CSV antiguo sin `mes` se acepta con un aviso:
+  sus semanas cuentan en el mes de su jueves, como antes (aproximado). `walcu_ventas` no cambia: solo se usa por
+  semanas (campaña general, intención de GA4).
+- **Lo mensual de Dirección por el mes real**: ventas y citas del mes frente al objetivo, los 3 últimos meses, el cierre,
+  lo que devuelve cada euro y los vendedores por mes. Una venta del lunes 30 de noviembre cuenta en noviembre, aunque su
+  semana acabe en diciembre. La previsión del mes en curso cuenta lo que falta por días del mes (antes, por semanas con
+  el jueves en el mes). Los leads siguen por semanas; lo semanal no cambia.
+- **Cierre de mes coherente**: «Funcionó», «No funcionó» y la propuesta, con los 3 últimos meses (el que se cierra y
+  los dos anteriores), como el resumen semanal; el dato del mes, solo como información, sin semáforo. No se juzga un
+  canal con 3 ventas o menos salvo que su gasto sea relevante. «Pararlo» solo si cada euro devuelve menos de 1 € y el
+  gasto de esos 3 meses llega a 500 €; si no, «revisar» (`telegram.cierre` de `config/direccion.yaml`). La propuesta
+  nunca invierte en un canal que no funcionó y dice cuánto devuelve el canal del que habla.
+
 ## 2026-12-08 · Lectura de las exportaciones de Walcu tal como llegan (rama arreglo-lectura-walcu)
 
 - `make walcu-agregar` busca la fila de encabezados entre las 10 primeras: la primera que trae todas las columnas

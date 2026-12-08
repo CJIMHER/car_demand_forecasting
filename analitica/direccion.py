@@ -83,6 +83,7 @@ def _config(fichero: str) -> Config:
         sem = c.telegram["semaforo"]
         float(sem["ventas_verde_desde"]), float(sem["roi_verde_desde_pct"]), float(sem["mes_ambar_desde_pct"])
         int(c.telegram["avisos_puntuales"]["maximo_al_dia"])
+        int(c.telegram["cierre"]["ventas_minimas_para_juzgar"]), float(c.telegram["cierre"]["gasto_relevante"])
         bool(c.telegram["comando_resumen"]["activo"])
         for k in ("gasto", "ventas", "canal", "gads_sin_citas", "stock_vo"):
             if av[k]["responsable"] not in RESPONSABLES:
@@ -372,12 +373,16 @@ class Prevision:
 
 
 def semanas_que_faltan(mes: date, corte: date) -> list[tuple[date, float]]:
-    """(semana, parte que falta) de las semanas del mes (por su jueves) que no ha cubierto aún el corte."""
+    """(semana, parte que falta) de las semanas que tocan el mes: los días de la semana que son del mes y posteriores
+    al corte, entre 7 (las ventas del mes se cuentan por su fecha real, no por la semana)."""
     salida = []
-    for s in sorted(ca.semanas_de(mes, fin_de_mes(mes))):
-        resto = (s + timedelta(days=6) - corte).days
-        if resto > 0:
-            salida.append((s, min(1.0, resto / 7)))
+    fin = fin_de_mes(mes)
+    s = mes - timedelta(days=mes.weekday())
+    while s <= fin:
+        desde, hasta = max(s, mes, corte + timedelta(days=1)), min(s + timedelta(days=6), fin)
+        if hasta >= desde:
+            salida.append((s, ((hasta - desde).days + 1) / 7))
+        s += timedelta(days=7)
     return salida
 
 
@@ -463,12 +468,16 @@ def prever(ms: Meses, par: Parametros, tipo: str, mes: date, posterior: dict | N
                      cpv, len(faltan_s))
 
 
-def mejor_canal(ms: Meses, par: Parametros, tipo: str) -> tuple[str, float] | None:
-    """(canal, coste por venta con citas) del canal con mejor ROI en los 3 últimos meses cerrados."""
-    p = periodos(ms.corte)["tres_meses"]
+def mejor_canal(ms: Meses, par: Parametros, tipo: str, meses: tuple[date, ...] | None = None,
+                fuera: frozenset[str] = frozenset()) -> tuple[str, float] | None:
+    """(canal, coste por venta con citas) del canal con mejor ROI en los 3 últimos meses cerrados (o en `meses`), sin
+    los de `fuera`."""
+    meses = meses or periodos(ms.corte)["tres_meses"].meses
     candidatos = []
     for c in CANALES:
-        s = sumar(ms, par, p.meses, False, tipo, (c,))
+        if c in fuera:
+            continue
+        s = sumar(ms, par, meses, False, tipo, (c,))
         r = s.roi()
         if r is not None and s.ventas:
             candidatos.append((r, c, s.coste / s.ventas))

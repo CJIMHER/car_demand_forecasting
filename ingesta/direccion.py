@@ -2,8 +2,9 @@
 
 Por fechas de calendario, como la comparación anual (ingesta/comparacion_anual.py, de la que lee los mismos hechos):
 gasto del mes, leads, negociaciones ABIERTAS en el mes y ventas CERRADAS en él, por canal (Meta, Google Ads y otros) y
-tipo. Walcu llega por semanas: una semana cuenta en el mes de su jueves. Google Ads, por mes de factura (o el gasto
-real cuando lo haya).
+tipo. Las negociaciones y las ventas, por el mes de su fecha real (la columna mes de walcu_negociaciones_semana; las
+cargas antiguas sin mes, por el jueves de la semana); los leads llegan por semanas: cada una, en el mes de su jueves.
+Google Ads, por mes de factura (o el gasto real cuando lo haya).
 
 Meses: desde enero del año anterior al del corte hasta el mes del corte (este, hasta el corte: periodo «mes»), más el
 mismo mes del año anterior hasta el mismo día (periodo «hasta_dia»), para comparar el mes en curso. Sin datos de una
@@ -78,12 +79,13 @@ def actualizar(pg: psycopg.Connection, campanas: cmp.Campanas, cruce, conc: cc.C
 
 
 def calcular_vendedores(pg: psycopg.Connection) -> tuple[date | None, list[dict]]:
-    """Negociaciones abiertas y vendidas por mes (el del jueves de la semana), vendedor y tipo."""
+    """Negociaciones abiertas y vendidas por mes (el de la fecha real; las cargas antiguas sin mes, el del jueves de la
+    semana), vendedor y tipo."""
     suma: dict[tuple[date, str, str], list[int]] = defaultdict(lambda: [0, 0])
     ultima = None
-    for s, v, t, n, k in pg.execute("SELECT semana, vendedor, tipo, negociaciones, vendidas "
-                                    "FROM walcu_vendedor_semana_vigente"):
-        a = suma[(ca.jueves(s).replace(day=1), v, t)]
+    for s, m, v, t, n, k in pg.execute("SELECT semana, mes, vendedor, tipo, negociaciones, vendidas "
+                                       "FROM walcu_vendedor_semana_vigente"):
+        a = suma[(m or ca.jueves(s).replace(day=1), v, t)]
         a[0] += int(n)
         a[1] += int(k)
         ultima = s if ultima is None or s > ultima else ultima

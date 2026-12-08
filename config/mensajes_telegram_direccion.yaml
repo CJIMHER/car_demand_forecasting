@@ -83,18 +83,23 @@ cierre:
     sin_datos: "{tipo} sin datos de ventas"
   conclusion: "{mes}: {vn}; {vo}."
   ventas: "<b>{tipo}</b> {semaforo} Ventas: {ventas} de {objetivo} · {semaforo_gasto} gasto: {gasto} de {presupuesto}"
-  retorno: "Cada euro devuelve: {canales} · en total, {total}"
-  retorno_canal: "{canal} {devuelve} {semaforo}"
-  funciono: "<b>Funcionó:</b> {lista}."
-  funciono_item: "{canal} en {tipo} (cada euro devolvió {devuelve})"
-  funciono_nada: "<b>Funcionó:</b> ningún canal llegó a devolver {verde} por euro."
-  no_funciono: "<b>No funcionó:</b> {lista}."
-  no_funciono_nada: "<b>No funcionó:</b> nada por debajo de lo esperado."
+  # El dato del mes que se cierra, solo como información (sin semáforo: no se juzga por un solo mes)
+  retorno: "En {mes}, cada euro devolvió: {canales} · en total, {total}"
+  retorno_canal: "{canal} {devuelve}"
+  # Funcionó, no funcionó y la propuesta: con los 3 últimos meses, como el resumen semanal
+  funciono: "<b>Funcionó</b> (3 últimos meses): {lista}."
+  funciono_item: "{canal} en {tipo} (cada euro devuelve {devuelve})"
+  funciono_nada: "<b>Funcionó</b> (3 últimos meses): ningún canal llega a devolver {verde} por euro."
+  no_funciono: "<b>No funcionó</b> (3 últimos meses): {lista}."
+  no_funciono_nada: "<b>No funcionó</b> (3 últimos meses): nada por debajo de lo esperado."
   propuesta: "<b>Propuesta para {mes}</b>"
-  propuesta_invertir: "{tipo}: invertir unos {extra} más en {canal} para llegar a {objetivo} ventas → <b>{responsable}</b>"
-  propuesta_invertir_tope: "{tipo}: ni con el doble del presupuesto ({extra} más en {canal}) es seguro llegar a {objetivo}; repasar las negociaciones abiertas → <b>{responsable}</b>"
+  propuesta_invertir: "{tipo}: invertir unos {extra} más en {canal}, que en los 3 últimos meses devuelve {devuelve} por euro, para llegar a {objetivo} ventas → <b>{responsable}</b>"
+  propuesta_invertir_tope: "{tipo}: ni con el doble del presupuesto ({extra} más en {canal}, que en los 3 últimos meses devuelve {devuelve} por euro) es seguro llegar a {objetivo}; repasar las negociaciones abiertas → <b>{responsable}</b>"
   propuesta_ventas: "{tipo}: {probabilidad} de llegar a {objetivo}; repasar las negociaciones abiertas → <b>{responsable}</b>"
-  propuesta_canal: "{tipo}: pararlo o rehacer {canal} antes de seguir invirtiendo lo mismo → <b>{responsable}</b>"
+  # Pararlo: devuelve menos de 1 € por euro con un gasto relevante (telegram.cierre de config/direccion.yaml); si no,
+  # revisarlo
+  propuesta_parar: "{tipo}: pararlo o rehacer {canal}, que en los 3 últimos meses devuelve {devuelve} por euro → <b>{responsable}</b>"
+  propuesta_revisar: "{tipo}: revisar {canal}, que en los 3 últimos meses devuelve {devuelve} por euro, antes de invertir más → <b>{responsable}</b>"
   propuesta_mantener: "{tipo}: mantener la inversión; {probabilidad} de llegar a {objetivo} → <b>{responsable}</b>"
   incompleto: "<i>Datos hasta el {fecha}: el mes aún no está completo.</i>"
 

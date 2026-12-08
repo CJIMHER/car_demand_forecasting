@@ -3,9 +3,12 @@
 Para la comparación anual por fechas (ingesta/comparacion_anual.py): negociaciones abiertas y ventas cerradas en el
 periodo, como las cuenta Walcu, frente a la cohorte por semana del lead del resto del panel.
 
-CSV con exactamente las columnas  semana, fecha, origen, tipo, modelo, n, que genera en el Mac
+CSV con exactamente las columnas  semana, mes, fecha, origen, tipo, modelo, n, que genera en el Mac
 scripts/walcu_agregar.py --negociaciones-semana a partir de la exportación de negociaciones:
 - semana: el lunes de la semana ISO de la fecha;
+- mes: AAAA-MM, el mes de la fecha real (de apertura o de cierre). Una semana que cruza dos meses va en dos filas, una
+  por mes: lo mensual de Dirección se cuenta por el mes, nunca por la semana. Un CSV antiguo sin mes se acepta, con
+  un aviso: sus semanas cuentan en el mes de su jueves (aproximado);
 - fecha: «apertura» (Fecha Negociación: toda negociación que cuenta) o «cierre_vendida» (Fecha de cierre de las
   vendidas). Una venta está en las dos: la semana en que se abrió y la semana en que se cerró;
 - origen: el de la negociación agrupado como los de los leads (Facebook, la web propia, Google Ads, Carwow… u «otros»);
@@ -26,7 +29,8 @@ from datetime import date
 from ingesta import cargas_csv
 from ingesta.walcu import lunes
 
-COLUMNAS = ("semana", "fecha", "origen", "tipo", "modelo", "n")
+COLUMNAS = ("semana", "mes", "fecha", "origen", "tipo", "modelo", "n")
+ANTIGUAS = tuple(c for c in COLUMNAS if c != "mes")          # sin mes (antes del 08-12-2026): se acepta con aviso
 FECHAS = ("apertura", "cierre_vendida")
 
 
@@ -40,10 +44,11 @@ def validar(contenido: bytes, hoy: date | None = None) -> list[dict]:
         for col in ("origen", "modelo"):
             if not crudo[col] or len(crudo[col]) > 120:
                 problema(col, "vacío o de más de 120 caracteres")
-        return {"semana": semana, "fecha": crudo["fecha"], "origen": crudo["origen"],
+        return {"semana": semana, "mes": cargas_csv.mes(crudo, semana, problema), "fecha": crudo["fecha"],
+                "origen": crudo["origen"],
                 "tipo": cargas_csv.tipo(crudo, problema), "modelo": crudo["modelo"],
                 "n": cargas_csv.entero(crudo, "n", problema)}
-    return cargas_csv.leer(contenido, COLUMNAS, fila, COLUMNAS[:5])
+    return cargas_csv.leer(contenido, COLUMNAS, fila, COLUMNAS[:6], ANTIGUAS)
 
 
 def cargar_con(pg, contenido: bytes, nombre: str, hoy: date, subir=None) -> dict:
@@ -58,6 +63,8 @@ def cargar_con(pg, contenido: bytes, nombre: str, hoy: date, subir=None) -> dict
                         "sustituye a la que hubiera.")
         from ingesta import referencias_meta as ref
         ref.actualizar(pg)                      # también rehace Google Ads y la comparación anual
+    if any(f["mes"] is None for f in filas):
+        r["avisos"] = [cargas_csv.SIN_MES]
     return r
 
 

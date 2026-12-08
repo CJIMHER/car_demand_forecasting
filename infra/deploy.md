@@ -770,6 +770,17 @@ Cada semana, `make walcu-agregar` con `NEGOCIACIONES=`, `VENTAS=` y `NEGOCIACION
 5. Los parámetros de partida (objetivo, presupuesto, margen, costes) están en `config/direccion.yaml`; Dirección los
    cambia en el panel (Dirección → Estadísticas → «Objetivos, presupuesto y márgenes»), con historial.
 
+### 7.26 Exportaciones tal como llegan y cifras por mes de la fecha real
+
+1. En el Mac, el `make walcu-agregar` de 7.25 con las exportaciones tal como salen (el xlsx de negociaciones de Numbers,
+   con la fila de título, ya vale). `walcu_negociaciones_semana.csv` y `walcu_vendedor_semana.csv` llevan ahora la
+   columna `mes` (una semana que cruza dos meses va en dos filas).
+2. Copiar los CSV a `/opt/cdf/entrada/`. En el servidor, `make deploy` (migración 0031: `mes` en las negociaciones y los
+   vendedores por semana) y las cinco cargas de 7.25. Un CSV antiguo sin `mes` se sigue cargando, con un aviso: sus
+   cifras por mes salen aproximadas (cada semana, en el mes de su jueves) hasta que se cargue uno nuevo.
+3. `make referencias-gads` (rehace los meses de Dirección) y comprobar el cierre:
+   `make resumen-direccion FORZAR=cierre SIN_TELEGRAM=1`.
+
 ## 8. Día a día
 
 ```bash

@@ -140,18 +140,18 @@ def test_negociaciones_por_apertura_y_por_cierre_con_su_origen(tmp_path, capsys,
                     "--ventas", str(ventas)]) == 0
     texto = semana.read_text(encoding="utf-8")
     assert texto.splitlines() == [
-        "semana,fecha,origen,tipo,modelo,n",
-        "2026-08-31,apertura,Google Ads,VO,Golf,1",
-        "2026-10-12,apertura,Facebook,VN,Golf,1",
-        "2026-10-12,apertura,Facebook,VN,Ibiza,1",
-        "2026-10-12,apertura,Facebook,VN,T-Roc,1",
-        "2026-10-12,apertura,cartujamotor.com,VN,Golf,1",
-        "2026-10-12,apertura,otros,VN,Golf,1",
-        "2026-10-12,apertura,volkswagen.avisa.es,VO,Polo,1",
-        "2026-11-02,cierre_vendida,Facebook,VN,Ibiza,1",
-        "2026-11-02,cierre_vendida,Facebook,VN,T-Roc,1",
-        "2026-11-02,cierre_vendida,Google Ads,VO,Golf,1",
-        "2026-11-02,cierre_vendida,cartujamotor.com,VN,Golf,1"]
+        "semana,mes,fecha,origen,tipo,modelo,n",
+        "2026-08-31,2026-09,apertura,Google Ads,VO,Golf,1",
+        "2026-10-12,2026-10,apertura,Facebook,VN,Golf,1",
+        "2026-10-12,2026-10,apertura,Facebook,VN,Ibiza,1",
+        "2026-10-12,2026-10,apertura,Facebook,VN,T-Roc,1",
+        "2026-10-12,2026-10,apertura,cartujamotor.com,VN,Golf,1",
+        "2026-10-12,2026-10,apertura,otros,VN,Golf,1",
+        "2026-10-12,2026-10,apertura,volkswagen.avisa.es,VO,Polo,1",
+        "2026-11-02,2026-11,cierre_vendida,Facebook,VN,Ibiza,1",
+        "2026-11-02,2026-11,cierre_vendida,Facebook,VN,T-Roc,1",
+        "2026-11-02,2026-11,cierre_vendida,Google Ads,VO,Golf,1",
+        "2026-11-02,2026-11,cierre_vendida,cartujamotor.com,VN,Golf,1"]
     # Las ventas por fecha de cierre, sin duplicar: las mismas cuatro
     assert ventas.read_text().splitlines()[1:] == ["2026-11-02,VN,Golf,1", "2026-11-02,VN,Ibiza,1",
                                                    "2026-11-02,VN,T-Roc,1", "2026-11-02,VO,Golf,1"]
@@ -316,6 +316,94 @@ def test_bloque_anual_sin_datos_no_ensena_el_ejemplo(pg, panel_url, personas):  
 
 
 def test_el_csv_de_negociaciones_tiene_columnas_cerradas():
-    assert wn.COLUMNAS == ("semana", "fecha", "origen", "tipo", "modelo", "n")
+    assert wn.COLUMNAS == ("semana", "mes", "fecha", "origen", "tipo", "modelo", "n")
     with pytest.raises(ErrorWalcu, match="columnas"):
         wn.validar(io.BytesIO(b"semana,fecha,origen,tipo,modelo,n,cliente\n").getvalue())
+
+
+# ---- lo mensual, por la fecha real (la columna mes), no por la semana
+
+def _negs_fechas(tmp_path, ventas: list[tuple[str, str]]):
+    """Exportación de negociaciones vendidas (apertura, cierre), con nombres inventados."""
+    filas = [[f"Cliente {i}", f"60011{i:04d}", "Cerrada / Vendido", ap, ci, "Nuevo", "Golf", "Sevilla", "VN", "Facebook"]
+             for i, (ap, ci) in enumerate(ventas)]
+    return _exportacion_negs(tmp_path, NEGS_CAB + ["Vendedor"], [f + ["Carmen"] for f in filas])
+
+
+def test_ventas_a_fin_de_mes_cuentan_en_el_mes_de_su_fecha(tmp_path, capsys, wa):  # noqa: F811
+    # Lunes 30-11-2026 (semana del 30-11 al 06-12) y domingo 31-05-2026 (semana que empezó el lunes 25): cada venta,
+    # en el mes de su día. Una del 02-12, en la misma semana que la del 30-11: la semana va en dos filas
+    entrada = _negs_fechas(tmp_path, [("20/11/2026", "30/11/2026"), ("20/11/2026", "02/12/2026"),
+                                      ("20/05/2026", "31/05/2026")])
+    semana, vend = tmp_path / "s.csv", tmp_path / "v.csv"
+    assert wa.main(["--negociaciones", entrada, "--negociaciones-semana", str(semana), "--vendedores", str(vend)]) == 0
+    lineas = semana.read_text().splitlines()
+    assert lineas[0] == "semana,mes,fecha,origen,tipo,modelo,n"
+    assert "2026-11-30,2026-11,cierre_vendida,Facebook,VN,Golf,1" in lineas
+    assert "2026-11-30,2026-12,cierre_vendida,Facebook,VN,Golf,1" in lineas
+    assert "2026-05-25,2026-05,cierre_vendida,Facebook,VN,Golf,1" in lineas
+    filas = wn.validar(semana.read_bytes())
+    partida = [f for f in filas if f["semana"] == date(2026, 11, 30)]
+    assert {f["mes"] for f in partida} == {date(2026, 11, 1), date(2026, 12, 1)}
+    assert sum(f["n"] for f in partida) == 2                       # la suma, la de la semana
+    v = vend.read_text().splitlines()
+    assert v[0] == "semana,mes,vendedor,tipo,negociaciones,vendidas"
+    assert "2026-11-30,2026-11,Carmen,VN,0,1" in v and "2026-11-30,2026-12,Carmen,VN,0,1" in v
+    capsys.readouterr()
+
+
+def test_mes_que_no_toca_la_semana_se_rechaza():
+    with pytest.raises(ErrorWalcu, match="mes: no toca"):
+        wn.validar(b"semana,mes,fecha,origen,tipo,modelo,n\n2026-11-30,2026-10,apertura,Facebook,VN,Golf,1\n")
+    with pytest.raises(ErrorWalcu, match="mes: no es AAAA-MM"):
+        wn.validar(b"semana,mes,fecha,origen,tipo,modelo,n\n2026-11-30,2026-11-30,apertura,Facebook,VN,Golf,1\n")
+    # La misma semana en dos meses: dos filas que no se repiten
+    assert len(wn.validar(b"semana,mes,fecha,origen,tipo,modelo,n\n2026-11-30,2026-11,cierre_vendida,Facebook,VN,Golf,1\n"
+                          b"2026-11-30,2026-12,cierre_vendida,Facebook,VN,Golf,1\n")) == 2
+
+
+def test_csv_antiguo_sin_mes_se_acepta_con_aviso(pg, capsys):
+    from ingesta import walcu_vendedores as wv
+    antiguo = b"semana,fecha,origen,tipo,modelo,n\n2026-11-30,cierre_vendida,Facebook,VN,Golf,1\n"
+    assert wn.validar(antiguo)[0]["mes"] is None
+    r = wn.cargar_con(pg, antiguo, "viejo.csv", HOY, subir=Bucket())
+    assert r["avisos"] and "aproximadas" in r["avisos"][0]
+    viejo_v = b"semana,vendedor,tipo,negociaciones,vendidas\n2026-11-30,Carmen,VN,0,1\n"
+    assert wv.validar(viejo_v)[0]["mes"] is None
+    assert "aproximadas" in wv.cargar_con(pg, viejo_v, "v.csv", HOY, subir=Bucket())["avisos"][0]
+    nuevo = b"semana,mes,fecha,origen,tipo,modelo,n\n2026-11-30,2026-11,cierre_vendida,Facebook,VN,Golf,1\n"
+    assert "avisos" not in wn.cargar_con(pg, nuevo, "nuevo.csv", HOY, subir=Bucket())
+
+
+def _hechos(negs: dict, semanas: set[date]) -> ca.Hechos:
+    return ca.Hechos({}, {}, {}, negs, semanas, {}, {}, date(2026, 12, 6))
+
+
+def test_lo_mensual_por_el_mes_real_y_lo_antiguo_por_el_jueves():
+    sem = {date(2026, 11, 23), date(2026, 11, 30)}
+    nov, dic = (date(2026, 11, 1), date(2026, 11, 30)), (date(2026, 12, 1), date(2026, 12, 6))
+
+    def ventas(h, periodo):
+        return next(f["ventas"] for f in ca.sumar(h, *periodo, [], ("meta",)) if f["tipo"] == "VN")
+    # Venta del lunes 30-11 (semana con jueves en diciembre), con su mes: en noviembre
+    h = _hechos({(date(2026, 11, 30), date(2026, 11, 1), "cierre_vendida", "meta", "VN"): 1,
+                 (date(2026, 11, 30), date(2026, 12, 1), "cierre_vendida", "meta", "VN"): 2}, sem)
+    assert (ventas(h, nov), ventas(h, dic)) == (1, 2)
+    # La misma semana de una carga antigua, sin mes: toda en diciembre (el mes de su jueves), como antes
+    h = _hechos({(date(2026, 11, 30), None, "cierre_vendida", "meta", "VN"): 3}, sem)
+    assert (ventas(h, nov), ventas(h, dic)) == (0, 3)
+    # Domingo 31-05 en la semana del lunes 25: en mayo
+    assert ca.dia_central(date(2026, 5, 25), date(2026, 5, 1)) <= date(2026, 5, 31)
+    assert ca.dia_central(date(2026, 5, 25), None) == date(2026, 5, 28)
+    assert ca.dia_central(date(2026, 11, 30), date(2026, 11, 1)) == date(2026, 11, 30)
+    assert ca.dia_central(date(2026, 11, 30), date(2026, 12, 1)).month == 12
+
+
+def test_vendedores_por_el_mes_real(pg):
+    from ingesta import direccion as idir
+    from ingesta import walcu_vendedores as wv
+    wv.cargar_con(pg, b"semana,mes,vendedor,tipo,negociaciones,vendidas\n2026-11-30,2026-11,Carmen,VN,0,1\n"
+                      b"2026-11-30,2026-12,Carmen,VN,2,0\n", "v.csv", HOY, subir=Bucket())
+    _, filas = idir.calcular_vendedores(pg)
+    assert {(f["mes"], f["negociaciones"], f["vendidas"]) for f in filas} == {
+        (date(2026, 11, 1), 0, 1), (date(2026, 12, 1), 2, 0)}

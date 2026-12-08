@@ -6,9 +6,10 @@ Uso:
       Con NEGOCIACIONES (--negociaciones), un lead tiene negociación si lo dice su «Id negociación creada» o si hay una
       negociación con su identificador en «ID Origen Lead». Con VENTAS (--ventas), escribe también el CSV de ventas, y
       con NEGOCIACIONES_SEMANA (--negociaciones-semana), el de negociaciones por semana de apertura y de cierre
-      (semana, fecha, origen, tipo, modelo, n; «Fecha Negociación» y «Origen Negociación»), para
+      (semana, mes, fecha, origen, tipo, modelo, n; «Fecha Negociación» y «Origen Negociación»; mes, el de la fecha
+      real: una semana que cruza dos meses va en dos filas), para
       make walcu-negociaciones-cargar. Con VENDEDORES (--vendedores), el de negociaciones abiertas y vendidas por
-      semana, vendedor y tipo (semana, vendedor, tipo, negociaciones, vendidas; «Vendedor»), para
+      semana, mes, vendedor y tipo (semana, mes, vendedor, tipo, negociaciones, vendidas; «Vendedor»), para
       make walcu-vendedores-cargar: es el único CSV que lleva el nombre del vendedor (personal del concesionario).
       Escribe además <SALIDA>_web_etiqueta.csv: leads de la web por semana, tipo y etiqueta UTM (etiquetas_web de
       config/walcu_export.yaml), para  make walcu-etiqueta-cargar. Sin las columnas UTM en la exportación, no.
@@ -695,8 +696,10 @@ class Negociaciones:
         self.cruce = ref.cargar()
         self.canales: Counter = Counter()
         self.filas: Counter = Counter()          # (semana de la venta, tipo, modelo) → ventas
-        self.semana: Counter = Counter()         # (semana, apertura | cierre_vendida, origen, tipo, modelo) → n
-        self.vendedores: Counter = Counter()     # (semana, vendedor, tipo, negociaciones | vendidas) → n
+        # (semana, mes, apertura | cierre_vendida, origen, tipo, modelo) → n; el mes, el de la fecha real: una semana
+        # que cruza dos meses da dos filas
+        self.semana: Counter = Counter()
+        self.vendedores: Counter = Counter()     # (semana, mes, vendedor, tipo, negociaciones | vendidas) → n
         self.cuentas: Counter = Counter()
         self.tipos_vistos: Counter = Counter()
 
@@ -772,10 +775,10 @@ class Negociaciones:
             if d is None:
                 self.cuentas["sin_fecha_apertura"] += 1
             else:
-                self.semana[(lunes(d), "apertura", origen, tipo, modelo)] += 1
+                self.semana[(lunes(d), mes(d), "apertura", origen, tipo, modelo)] += 1
                 self.cuentas["abiertas"] += 1
                 if vendedor:
-                    self.vendedores[(lunes(d), vendedor, tipo, "negociaciones")] += 1
+                    self.vendedores[(lunes(d), mes(d), vendedor, tipo, "negociaciones")] += 1
         if not vendida:
             return
         d = fecha(neg.get("fecha_cierre") or "")
@@ -783,10 +786,10 @@ class Negociaciones:
             self.cuentas["sin_fecha"] += 1
             return
         self.filas[(lunes(d), tipo, modelo)] += 1
-        self.semana[(lunes(d), "cierre_vendida", origen, tipo, modelo)] += 1
+        self.semana[(lunes(d), mes(d), "cierre_vendida", origen, tipo, modelo)] += 1
         self.cuentas["ventas"] += 1
         if vendedor:
-            self.vendedores[(lunes(d), vendedor, tipo, "vendidas")] += 1
+            self.vendedores[(lunes(d), mes(d), vendedor, tipo, "vendidas")] += 1
 
     def csv(self) -> bytes:
         salida = io.StringIO()
@@ -809,13 +812,13 @@ class Negociaciones:
     def csv_vendedores(self) -> bytes:
         """CSV de make walcu-vendedores-cargar: negociaciones abiertas y vendidas por semana, vendedor y tipo."""
         from ingesta import walcu_vendedores
-        claves = sorted({k[:3] for k in self.vendedores})
+        claves = sorted({k[:4] for k in self.vendedores})
         salida = io.StringIO()
         w = csv.writer(salida, lineterminator="\n")
         w.writerow(walcu_vendedores.COLUMNAS)
-        for semana, vendedor, tipo in claves:
-            w.writerow([semana, vendedor, tipo, self.vendedores[(semana, vendedor, tipo, "negociaciones")],
-                        self.vendedores[(semana, vendedor, tipo, "vendidas")]])
+        for semana, m, vendedor, tipo in claves:
+            w.writerow([semana, m, vendedor, tipo, self.vendedores[(semana, m, vendedor, tipo, "negociaciones")],
+                        self.vendedores[(semana, m, vendedor, tipo, "vendidas")]])
         return salida.getvalue().encode("utf-8")
 
     def registro(self) -> str:
@@ -838,6 +841,11 @@ class Negociaciones:
 
 def lunes(d: date) -> str:
     return (d - timedelta(days=d.weekday())).isoformat()
+
+
+def mes(d: date) -> str:
+    """AAAA-MM de la fecha real: lo mensual se cuenta por él, nunca por la semana."""
+    return f"{d:%Y-%m}"
 
 
 def agregar_negociaciones(entrada: Path, cfg: dict | None = None, conc: cc.Concesionario | None = None,

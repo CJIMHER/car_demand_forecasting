@@ -254,37 +254,87 @@ def puntual(f: Foto, a: ad.Aviso) -> str:
     return _limitar(lineas, f.cfg.maximo_lineas)
 
 
-def _propuesta(f: Foto, tipo: str, mes: date, malos: list[tuple]) -> Html:
+@dataclass(frozen=True)
+class Juicio:
+    """Cómo le ha ido a un canal y tipo en los 3 meses que acaban en el mes que se cierra."""
+    tipo: str
+    canal: str
+    roi: float
+    ventas: int
+    gasto: float
+    estado: str                    # bueno | parar | revisar | normal | sin_juzgar
+
+
+def ventana(mes: date) -> tuple[date, ...]:
+    """Los 3 últimos meses: el que se cierra y los dos anteriores (la misma ventana que el resumen semanal)."""
+    antes = ad.mes_anterior(mes)
+    return (ad.mes_anterior(antes), antes, mes)
+
+
+def juzgar(f: Foto, tipo: str, canal: str, meses: tuple[date, ...]) -> Juicio | None:
+    """Si funcionó (bueno), si no (parar o revisar) o ni lo uno ni lo otro, siempre con los 3 últimos meses, nunca
+    con uno solo. Sin juzgar si tiene pocas ventas (telegram.cierre.ventas_minimas_para_juzgar) y un gasto que no es
+    relevante (telegram.cierre.gasto_relevante): con gasto relevante y sin ventas, sí se juzga. «Parar» solo si cada
+    euro devuelve menos de lo de avisos.canal.parar_por_debajo_pct (menos de 1 €) y el gasto es relevante; si no,
+    «revisar»."""
+    s = ad.sumar(f.ms, f.par, meses, False, tipo, (canal,))
+    roi = s.roi()
+    if roi is None:
+        return None
+    av, tc = f.cfg.avisos["canal"], f.cfg.telegram["cierre"]
+    minimo = int(tc["ventas_minimas_para_juzgar"])
+    gasto, ventas = s.gasto or 0.0, s.ventas or 0
+    relevante = gasto >= float(tc["gasto_relevante"])
+    if ventas <= minimo and not relevante:
+        estado = "sin_juzgar"
+    elif roi * 100 < float(av["revisar_por_debajo_pct"]):
+        estado = "parar" if relevante and roi * 100 < float(av["parar_por_debajo_pct"]) else "revisar"
+    elif sem_roi(f.cfg, roi) == "verde" and ventas > minimo:
+        estado = "bueno"
+    else:
+        estado = "normal"
+    return Juicio(tipo, canal, roi, ventas, gasto, estado)
+
+
+def _propuesta(f: Foto, tipo: str, mes: date, juicios: list[Juicio]) -> Html:
+    """La propuesta para el mes que empieza, con la misma ventana que lo que funcionó y lo que no: nunca invierte en
+    un canal que no funcionó, y dice cuánto devuelve el canal del que habla."""
     resp = f.cfg.telegram["propuestas"]
     r = lambda clave: t(f"responsables.{resp[clave]}")    # noqa: E731
-    p = (f.prev[tipo] if f.prev[tipo].mes == mes else
-         ad.prever(f.ms, f.par, tipo, mes, f.posteriores.get(tipo), f.cfg, ad.mejor_canal(f.ms, f.par, tipo)))
-    canal = t(f"canales.{p.canal_extra}") if p.canal_extra else ""
+    malos = sorted((j for j in juicios if j.tipo == tipo and j.estado in ("parar", "revisar")), key=lambda j: j.roi)
+    por_canal = {j.canal: j for j in juicios if j.tipo == tipo}
+    tres = ventana(ad.mes_anterior(mes))
+    mejor = ad.mejor_canal(f.ms, f.par, tipo, tres, frozenset(j.canal for j in malos))
+    p = ad.prever(f.ms, f.par, tipo, mes, f.posteriores.get(tipo), f.cfg, mejor)
     if p.probabilidad < float(f.cfg.avisos["ventas"]["probabilidad_minima"]):
-        if p.extra and not p.extra_tope:
-            return t("cierre.propuesta_invertir", tipo=tipo, extra=ad._euros(p.extra), canal=canal,
-                     objetivo=ad._n(p.objetivo), responsable=r("invertir"))
-        if p.extra:
-            return t("cierre.propuesta_invertir_tope", tipo=tipo, extra=ad._euros(p.extra), canal=canal,
-                     objetivo=ad._n(p.objetivo), responsable=r("ventas"))
+        j = por_canal.get(p.canal_extra) if p.extra else None
+        if j is not None:
+            datos = dict(tipo=tipo, extra=ad._euros(p.extra), canal=t(f"canales.{j.canal}"), devuelve=devuelve(j.roi),
+                         objetivo=ad._n(p.objetivo))
+            if not p.extra_tope:
+                return t("cierre.propuesta_invertir", responsable=r("invertir"), **datos)
+            return t("cierre.propuesta_invertir_tope", responsable=r("ventas"), **datos)
         return t("cierre.propuesta_ventas", tipo=tipo, probabilidad=ad._pct(p.probabilidad),
                  objetivo=ad._n(p.objetivo), responsable=r("ventas"))
-    propios = [m for m in malos if m[1] == tipo]
-    if propios:
-        return t("cierre.propuesta_canal", tipo=tipo, canal=t(f"canales.{propios[0][2]}"), responsable=r("canal"))
+    if malos:
+        j = malos[0]
+        return t(f"cierre.propuesta_{j.estado}", tipo=tipo, canal=t(f"canales.{j.canal}"), devuelve=devuelve(j.roi),
+                 responsable=r("canal"))
     return t("cierre.propuesta_mantener", tipo=tipo, probabilidad=ad._pct(p.probabilidad),
              objetivo=ad._n(p.objetivo), responsable=r("mantener"))
 
 
 def cierre(f: Foto, hoy: date) -> str | None:
-    """Cierre del mes anterior a `hoy`: resultado frente al objetivo, gasto frente al presupuesto, cuánto devuelve
-    cada euro por canal, qué funcionó, qué no y la propuesta para el mes que empieza. None sin datos de ese mes."""
+    """Cierre del mes anterior a `hoy`: resultado frente al objetivo, gasto frente al presupuesto, cuánto devolvió cada
+    euro por canal ese mes (solo información), qué funcionó y qué no en los 3 últimos meses y la propuesta para el mes
+    que empieza, con la misma ventana. None sin datos de ese mes."""
     cfg = f.cfg
     mes = ad.mes_anterior(ad.primero_de_mes(hoy))
     nuevo = ad.primero_de_mes(hoy)
     if f.corte < mes:
         return None
-    resultado, bloques, buenos, malos = {}, [], [], []
+    tres = ventana(mes)
+    resultado, bloques, juicios = {}, [], []
     for x in ad.TIPOS:
         todo = ad.sumar(f.ms, f.par, (mes,), False, x, TODOS)
         medios = ad.sumar(f.ms, f.par, (mes,), False, x, ad.CANALES)
@@ -297,29 +347,26 @@ def cierre(f: Foto, hoy: date) -> str | None:
         canales = []
         for c in ad.CANALES:
             roi = ad.sumar(f.ms, f.par, (mes,), False, x, (c,)).roi()
-            if roi is None:
-                continue
-            canales.append(t("cierre.retorno_canal", canal=t(f"canales.{c}"), devuelve=devuelve(roi),
-                             semaforo=circulo(sem_roi(cfg, roi))))
-            if sem_roi(cfg, roi) == "verde":
-                buenos.append((roi, x, c))
-            elif sem_roi(cfg, roi) == "rojo":
-                malos.append((roi, x, c))
+            if roi is not None:           # el dato del mes, sin semáforo: no se juzga por un solo mes
+                canales.append(t("cierre.retorno_canal", canal=t(f"canales.{c}"), devuelve=devuelve(roi)))
+            j = juzgar(f, x, c, tres)
+            if j is not None:
+                juicios.append(j)
         if canales:
-            bloques.append(t("cierre.retorno", canales=Html(" · ".join(canales)),
+            bloques.append(t("cierre.retorno", mes=mes_nombre(mes), canales=Html(" · ".join(canales)),
                              total=devuelve(medios.roi(con_fijo=True))))
-    buenos.sort(reverse=True)
-    malos.sort()
+    buenos = sorted((j for j in juicios if j.estado == "bueno"), key=lambda j: -j.roi)
+    malos = sorted((j for j in juicios if j.estado in ("parar", "revisar")), key=lambda j: j.roi)
     lineas = [t("cierre.conclusion", mes=mes_nombre(mes).capitalize(), vn=resultado["VN"], vo=resultado["VO"])]
     if f.corte < ad.fin_de_mes(mes):
         lineas.append(t("cierre.incompleto", fecha=f"{f.corte:%d-%m}"))
     lineas += bloques
-    item = lambda roi, x, c: t("cierre.funciono_item", canal=t(f"canales.{c}"), tipo=x, devuelve=devuelve(roi))  # noqa: E731
-    lineas.append(t("cierre.funciono", lista=Html(", ".join(item(*b) for b in buenos[:2]))) if buenos else
+    item = lambda j: t("cierre.funciono_item", canal=t(f"canales.{j.canal}"), tipo=j.tipo, devuelve=devuelve(j.roi))  # noqa: E731
+    lineas.append(t("cierre.funciono", lista=Html(", ".join(item(j) for j in buenos[:2]))) if buenos else
                   t("cierre.funciono_nada", verde=devuelve(float(cfg.telegram["semaforo"]["roi_verde_desde_pct"]) / 100)))
-    lineas.append(t("cierre.no_funciono", lista=Html(", ".join(item(*m) for m in malos[:2]))) if malos else
+    lineas.append(t("cierre.no_funciono", lista=Html(", ".join(item(j) for j in malos[:2]))) if malos else
                   t("cierre.no_funciono_nada"))
     lineas.append(t("cierre.propuesta", mes=mes_nombre(nuevo)))
-    lineas += [_propuesta(f, x, nuevo, malos) for x in ad.TIPOS]
+    lineas += [_propuesta(f, x, nuevo, juicios) for x in ad.TIPOS]
     lineas.append(pie(f))
     return _limitar(lineas, cfg.maximo_lineas)

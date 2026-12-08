@@ -85,6 +85,14 @@ telegram:
   # Resumen semanal: los lunes. Cierre de mes: el día 1. Los dos con la tarea de alertas de las 09:15.
   semanal: true
   cierre_mes: true
+  # Cierre de mes: «Funcionó», «No funcionó» y la propuesta, con los 3 últimos meses (el que se cierra y los dos
+  # anteriores), como el resumen semanal; el dato del mes, solo como información. No se juzga un canal con
+  # `ventas_minimas_para_juzgar` ventas o menos salvo que su gasto sea relevante. «Pararlo» solo si cada euro devuelve
+  # menos de lo de avisos.canal.parar_por_debajo_pct (menos de 1 €) y el gasto de medios de esos 3 meses llega a
+  # `gasto_relevante` euros; si no, «revisar».
+  cierre:
+    ventas_minimas_para_juzgar: 3
+    gasto_relevante: 500
   # Avisos puntuales: cuando un indicador de «Hoy hay que decidir» pasa a rojo. Como mucho `maximo_al_dia` al día (el
   # de más euros en juego primero; los demás, los días siguientes) y no se repite mientras siga en rojo. Los avisos
   # del motor de alertas no: ya llegan con las alertas de cada rol.

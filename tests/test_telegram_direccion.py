@@ -20,7 +20,7 @@ from alertas import resumen_direccion as rd
 from analitica import direccion as ad
 from ingesta import direccion as idir
 from ingesta import telegram
-from test_direccion import CFG, _ms_avisos, _par
+from test_direccion import CFG, MESES_2026, _fila, _meses, _ms_avisos, _par
 
 RAIZ = Path(__file__).resolve().parent.parent
 URL = "https://panel.example.invalid/direccion"
@@ -84,7 +84,7 @@ def test_resumen_semanal_con_datos_sinteticos():
     # La primera línea es la conclusión: cómo va cada tipo y cuántas cosas hay que decidir
     assert lineas[0] == "VN no llega al objetivo a este ritmo; VO va camino del objetivo. 3 cosas que decidir."
     vn = [x for x in lineas if x.startswith("<b>VN</b>")]
-    assert vn == ["<b>VN</b> 🔴 Ventas de diciembre: 0 de 8; se esperan 6 (26 % de llegar)"]
+    assert vn == ["<b>VN</b> 🔴 Ventas de diciembre: 0 de 8; se esperan 5 (16 % de llegar)"]
     # Cada cifra frente a su objetivo o presupuesto, y el retorno como euros que vuelven
     dinero = lineas[lineas.index(vn[0]) + 1]
     assert dinero.startswith("🔴 Gasto del año: 67.486 € de 55.000 €")
@@ -104,10 +104,11 @@ def test_cierre_de_mes_con_datos_sinteticos():
     lineas = _reglas_comunes(texto)
     assert lineas[0] == "Noviembre: VN se queda lejos del objetivo (6 de 8); VO cumple el objetivo (6 de 5)."
     assert lineas[1].startswith("<b>VN</b> 🔴 Ventas: 6 de 8 · ") and " gasto: " in lineas[1]
-    assert lineas[2].startswith("Cada euro devuelve: Meta ")
+    # El dato del mes, solo como información (sin semáforo); lo que funcionó y lo que no, con los 3 últimos meses
+    assert lineas[2].startswith("En noviembre, cada euro devolvió: Meta ") and not CIRCULOS & set(lineas[2])
     assert any(x.startswith("<b>VO</b> 🟢 Ventas: 6 de 5") for x in lineas)
-    assert any(x.startswith("<b>Funcionó:</b>") for x in lineas)
-    assert "<b>No funcionó:</b> Meta en VO (cada euro devolvió 0,9 €)." in lineas
+    assert any(x.startswith("<b>Funcionó</b> (3 últimos meses): ") for x in lineas)
+    assert "<b>No funcionó</b> (3 últimos meses): Meta en VO (cada euro devuelve 1,2 €)." in lineas
     i = lineas.index("<b>Propuesta para diciembre</b>")
     propuestas = lineas[i + 1:-1]
     assert [x[:3] for x in propuestas] == ["VN:", "VO:"]
@@ -187,7 +188,7 @@ def test_un_aviso_al_dia_sin_repetirlo_mientras_siga_en_rojo(pg, monkeypatch):
     res = rd.diario(pg, MARTES, ENTORNO, tg)
     assert res == {"aviso": "enviado (quedan 2 para otro día)"}
     assert len(tg.enviados) == 1 and tg.enviados[0][1] == "-100dir"
-    assert tg.enviados[0][0].startswith("🔴 VN: 26 % de llegar")             # el de más euros en juego
+    assert tg.enviados[0][0].startswith("🔴 VN: 16 % de llegar")             # el de más euros en juego
     # Como mucho uno al día
     assert rd.diario(pg, MARTES, ENTORNO, tg)["aviso"] == "2 en rojo sin avisar: ya se envió el aviso de hoy"
     assert len(tg.enviados) == 1
@@ -209,7 +210,7 @@ def test_un_aviso_al_dia_sin_repetirlo_mientras_siga_en_rojo(pg, monkeypatch):
     assert rd.diario(pg, date(2026, 12, 12), ENTORNO, tg)["aviso"] == "ningún indicador nuevo en rojo"
     monkeypatch.setattr(md, "foto", real)
     assert rd.diario(pg, date(2026, 12, 13), ENTORNO, tg)["aviso"] == "enviado"
-    assert tg.enviados[-1][0].startswith("🔴 VN: 26 % de llegar")
+    assert tg.enviados[-1][0].startswith("🔴 VN: 16 % de llegar")
     estados = pg.execute("SELECT fecha, estado FROM direccion_indicador_estado WHERE indicador = 'ventas:VN' "
                          "ORDER BY fecha").fetchall()
     assert [e for _, e in estados] == ["rojo"] * 4 + ["normal", "rojo"]
@@ -364,3 +365,73 @@ def test_tareas_programadas_y_configuracion():
                                                       "alertas/comando_resumen.py"))
     for texto in ("Qué decidir", "Funcionó", "Propuesta para", "🔴", "Abrir Dirección", "Nada que decidir"):
         assert texto not in codigo, texto
+
+
+# ---- cierre de mes coherente: la misma ventana (3 últimos meses) para juzgar y para proponer
+
+NOV = date(2026, 11, 30)
+
+
+def _cierre(extra) -> list[str]:
+    ms = _meses({}, corte=NOV, extra=extra)
+    ms = ad.Meses(NOV, [f for f in ms.de.values() if f["mes"] < date(2026, 12, 1)])
+    return _reglas_comunes(md.cierre(_foto(ms), date(2026, 12, 1)))
+
+
+def _linea(lineas, inicio):
+    return next(x for x in lineas if x.startswith(inicio))
+
+
+def test_cierre_canal_sin_ventas_en_el_mes_pero_bueno_en_tres_meses():
+    sep, octu, nov = MESES_2026[-3:]
+    lineas = _cierre([_fila(sep, "meta", "VN", 1000, 8, 5), _fila(octu, "meta", "VN", 1000, 8, 5),
+                      _fila(nov, "meta", "VN", 1000, 3, 0)])
+    # El mes: Meta VN no devolvió nada (dato), pero en los 3 últimos meses funciona
+    assert "Meta 0,0 €" in _linea(lineas, "En noviembre, cada euro devolvió")
+    assert "Meta en VN" in _linea(lineas, "<b>Funcionó</b>")
+    assert "Meta" not in _linea(lineas, "<b>No funcionó</b>")
+    vn = _linea(lineas, "VN: ")
+    assert "pararlo" not in vn and "revisar Meta" not in vn
+
+
+def test_cierre_no_propone_invertir_en_lo_que_no_funciono():
+    sep, octu, nov = MESES_2026[-3:]
+    extra = []
+    for m in (sep, octu, nov):     # VO: Google Ads sin ventas y Meta con una sola, gastando: ninguno funciona
+        extra += [_fila(m, "google_ads", "VO", 1000, 2, 0), _fila(m, "meta", "VO", 1000, 3, 1 if m == nov else 0)]
+    lineas = _cierre(extra)
+    malo = _linea(lineas, "<b>No funcionó</b>")
+    assert "Google Ads en VO" in malo and "Meta en VO" in malo
+    vo = _linea(lineas, "VO: ")
+    assert "invertir" not in vo and "repasar las negociaciones abiertas" in vo
+    # Y en general: un canal que sale en «No funcionó» nunca aparece en una propuesta de invertir
+    for linea in (x for x in lineas if " invertir unos " in x):
+        tipo = linea[:2]
+        assert not any(f"{c} en {tipo}" in malo and f"más en {c}" in linea for c in ("Meta", "Google Ads"))
+
+
+def test_cierre_la_propuesta_de_invertir_dice_cuanto_devuelve_el_canal():
+    sep, octu, nov = MESES_2026[-3:]
+    extra = []
+    for m in (sep, octu, nov):     # VN lejos del objetivo; Google Ads, el que mejor devuelve
+        extra += [_fila(m, "google_ads", "VN", 300, 3, 2), _fila(m, "meta", "VN", 300, 2, 0)]
+    lineas = _cierre(extra)
+    vn = _linea(lineas, "VN: ")
+    assert "invertir" in vn and re.search(r"[\d.]+ € más en Google Ads, que en los 3 últimos meses devuelve \d+,\d € "
+                                          r"por euro", vn), vn
+    assert "Google Ads en VN" not in _linea(lineas, "<b>No funcionó</b>")
+
+
+def test_cierre_pararlo_solo_con_poco_retorno_y_gasto_relevante():
+    sep, octu, nov = MESES_2026[-3:]
+    f = _foto(_meses({}, corte=NOV))
+
+    def juicio(gasto_mes, citas, ventas):
+        ms = _meses({}, corte=NOV, extra=[_fila(m, "meta", "VO", gasto_mes, citas, v)
+                                          for m, v in zip((sep, octu, nov), ventas)])
+        return md.juzgar(md.foto_de(ms, _par(), CFG, url=URL), "VO", "meta", (sep, octu, nov))
+    assert juicio(200, 1, (0, 0, 0)).estado == "parar"            # 600 € sin ventas: menos de 1 € por euro, relevante
+    assert juicio(150, 1, (0, 0, 0)).estado == "sin_juzgar"       # 450 € (no es relevante) y ninguna venta
+    assert juicio(400, 2, (0, 1, 0)).estado == "revisar"          # devuelve más de 1 € pero menos de lo de revisar
+    assert juicio(1000, 3, (0, 1, 0)).estado == "parar"
+    assert f.cfg.telegram["cierre"] == {"ventas_minimas_para_juzgar": 3, "gasto_relevante": 500}

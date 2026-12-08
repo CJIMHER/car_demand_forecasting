@@ -15,7 +15,7 @@ import re
 import sys
 import tempfile
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import psycopg
@@ -25,15 +25,19 @@ from ingesta.walcu import ErrorWalcu, personal
 
 
 def leer(contenido: bytes, columnas: tuple[str, ...], fila: Callable[[dict, Callable[[str, str], None]], dict],
-         clave: tuple[str, ...]) -> list[dict]:
-    """Filas validadas. `fila(crudo, problema)` convierte una; problema(columna, qué) la rechaza."""
+         clave: tuple[str, ...], antiguas: tuple[str, ...] | None = None) -> list[dict]:
+    """Filas validadas. `fila(crudo, problema)` convierte una; problema(columna, qué) la rechaza. `antiguas`: otra
+    cabecera que se sigue aceptando (la de antes de añadir una columna; la que falta no llega en `crudo`)."""
     try:
         texto = contenido.decode("utf-8-sig")
     except UnicodeDecodeError:
         raise ErrorWalcu(["el fichero no está en UTF-8"]) from None
     primera = texto.split("\n", 1)[0]
     lector = csv.reader(io.StringIO(texto, newline=""), delimiter=";" if primera.count(";") > primera.count(",") else ",")
-    if tuple(c.strip() for c in next(lector, [])) != columnas:
+    cabecera = tuple(c.strip() for c in next(lector, []))
+    if antiguas and cabecera == antiguas:
+        columnas, clave = antiguas, tuple(c for c in clave if c in antiguas)
+    elif cabecera != columnas:
         raise ErrorWalcu(["columnas admitidas, exactamente y en este orden: " + ", ".join(columnas)])
     problemas: list[str] = []
     filas, vistas = [], {}
@@ -68,6 +72,26 @@ def tipo(crudo: dict, problema) -> str:
     if crudo["tipo"] not in ("VN", "VO"):
         problema("tipo", "debe ser VN o VO")
     return crudo["tipo"]
+
+
+SIN_MES = ("el fichero no trae la columna mes (es de antes del 08-12-2026): las cifras por mes de Dirección serán "
+           "aproximadas (cada semana, en el mes de su jueves); vuelve a generarlo con make walcu-agregar")
+
+
+def mes(crudo: dict, semana, problema) -> date | None:
+    """La columna mes (AAAA-MM: el mes de la fecha real) como el día 1 de ese mes; tiene que tocar la semana. Sin la
+    columna (CSV antiguo), None."""
+    if "mes" not in crudo:
+        return None
+    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", crudo["mes"]):
+        problema("mes", "no es AAAA-MM")
+        return None
+    m = date(int(crudo["mes"][:4]), int(crudo["mes"][5:]), 1)
+    if isinstance(semana, date):
+        siguiente = date(m.year + m.month // 12, m.month % 12 + 1, 1)
+        if not (m <= semana + timedelta(days=6) and semana < siguiente):
+            problema("mes", "no toca ningún día de la semana")
+    return m
 
 
 def entero(crudo: dict, col: str, problema) -> int | None:
